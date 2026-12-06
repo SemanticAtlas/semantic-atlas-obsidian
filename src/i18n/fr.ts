@@ -1,6 +1,13 @@
 import type { MessageKey } from './en';
 
+
 export const fr: Record<MessageKey, string> = {
+	'settings.inline.name': "Suggestions de liens pendant la frappe",
+	'settings.inline.desc': "Proposer des notes liées pendant la saisie dans l’éditeur.",
+	'settings.inline.trigger': "Déclencheur des suggestions",
+	'settings.inline.triggerDesc': "Saisissez un à trois caractères sans espace.",
+	'settings.inline.limit': "Nombre de suggestions",
+	'settings.inline.limitDesc': "Nombre maximal de suggestions affichées.",
 	'settings.model.clipstral': 'Clipstral 1B (expérimental, ordinateur local)',
 	'clipstral.configure': 'Configurer Clipstral',
 	'clipstral.needDesktop': 'Activez l’extension Semantic Atlas desktop pour configurer Clipstral.',

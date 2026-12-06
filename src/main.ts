@@ -21,6 +21,7 @@ import { moveRelatedPreferences, type RelatedPreference } from './indexing/relat
 import { localSemanticIds } from './explorer/local';
 import { SUBMAP_MAX } from './explorer/submap';
 import { EditorSuggestions } from './views/editor-suggestions';
+import { InlineSuggestions } from './views/inline-suggestions';
 import { BASES_VIEW_TYPE, SemanticBasesView } from './views/bases';
 import { IndexProgress } from './views/index-progress';
 import { performanceDefaults } from './settings/performance';
@@ -69,6 +70,7 @@ export default class SemanticAtlasPlugin extends Plugin {
 			callback: () => void this.openRelations({ local: true }, 'sidebar'),
 		});
 		this.index = new IndexingService(this.app, () => this.settings.index, this.log);
+		this.registerEditorSuggest(new InlineSuggestions(this));
 		const events: Events = this.app.workspace;
 		this.registerEvent(events.on(PROVIDER_OFFER, (value) => {
 			if (!isDesktopProvider(value) || !this.index.registerProvider(value)) return;

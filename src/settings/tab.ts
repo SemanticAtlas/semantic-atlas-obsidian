@@ -5,7 +5,7 @@ import { snapshotWarnings } from '../indexing/snapshot-watch';
 import { PERFORMANCE_PRESETS, performanceDefaults } from './performance';
 import { GRAPH_KEY_OPTIONS, type GraphKeys } from '../views/graph-keyboard';
 import type SemanticAtlasPlugin from '../main';
-import { RIBBON_ACTIONS, type AnalysisSettings, type Axis, type DateSource, type IndexSettings, type LlmProvider, type LlmSettings } from './schema';
+import { RIBBON_ACTIONS, validInlineTrigger, type AnalysisSettings, type Axis, type DateSource, type IndexSettings, type LlmProvider, type LlmSettings } from './schema';
 import type { IndexState } from '../indexing/service';
 import { IndexProgress } from '../views/index-progress';
 import { LlmTestError, testLlm } from '../llm/test-connection';
@@ -90,6 +90,21 @@ export class SemanticAtlasSettingTab extends PluginSettingTab {
 		const t = this.plugin.t;
 		const plugin = this.plugin;
 		return [
+			this.row(t('settings.inline.name'), t('settings.inline.desc'), (s) => s.addToggle((toggle) => toggle
+				.setValue(plugin.settings.inlineSuggestions.enabled).setDisabled(plugin.settingsReadOnly).onChange(async (value) => {
+					plugin.settings.inlineSuggestions.enabled = value; await plugin.saveSettings();
+				}))),
+			this.row(t('settings.inline.trigger'), t('settings.inline.triggerDesc'), (s) => s.addText((input) => input
+				.setValue(plugin.settings.inlineSuggestions.trigger).setDisabled(plugin.settingsReadOnly).onChange(async (value) => {
+					if (!validInlineTrigger(value)) return;
+					plugin.settings.inlineSuggestions.trigger = value; await plugin.saveSettings();
+				}))),
+			this.row(t('settings.inline.limit'), t('settings.inline.limitDesc'), (s) => s.addDropdown((dropdown) => {
+				for (const value of [5, 10, 15, 20, 30]) dropdown.addOption(String(value), String(value));
+				dropdown.setValue(String(plugin.settings.inlineSuggestions.limit)).setDisabled(plugin.settingsReadOnly).onChange(async (value) => {
+					plugin.settings.inlineSuggestions.limit = Number(value); await plugin.saveSettings();
+				});
+			})),
 			this.row(t('settings.debug.name'), t('settings.debug.desc'), (s) => s.addToggle((toggle) => toggle
 				.setValue(plugin.settings.debug)
 				.setDisabled(plugin.settingsReadOnly)

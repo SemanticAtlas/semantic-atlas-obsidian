@@ -184,6 +184,8 @@ Documentation only: the same plugin as 0.3.0, with the README of the community d
 
 ### Added
 
+- Offer configurable inline link suggestions while typing in indexed notes.
+
 - Show Obsidian page previews on hover over note results and lists, including unambiguous passage headings.
 
 - Shared analysis: with index sharing on, the computer also shares its landscape analysis (`analysis.safetensors`, at most every ten minutes). A phone or tablet reading the snapshot uses it when it matches the notes it has read, instead of computing the analysis again (close to a minute on a large vault); otherwise it computes it once and keeps it for the next starts.
@@ -452,6 +454,8 @@ An abridged example (omitted fields use their defaults):
 ## Build
 
 `npm run build` type-checks, then bundles `src/main.ts` into a single `main.js` (CommonJS, ES2021, minified, licenses kept at the end). The build is reproducible: CI builds twice and compares the SHA-256, because the community directory rebuilds the plugin and compares it with the release.
+
+Inline link suggestions are enabled by default and store their trigger and limit in settings version 13. The editor integration excludes existing links and never writes to the destination note; paragraph embedding uses the configured local index provider.
 
 
 <!-- docs/DEPENDENCIES.md -->
@@ -879,6 +883,8 @@ In **Related notes**:
 - the pause button stops following the active note.
 
 To start from a passage, select text in an editor and run **Find notes related to the selection**. The view pauses on that text and uses the local model; resume following notes to return to whole-note recommendations. Pin and hide preferences apply to whole notes, not temporary text selections.
+
+In an indexed note, type `;;` to open inline suggestions, or configure a one-to-three-character trigger and result limit in the plugin settings. The trigger is ignored in frontmatter, code and existing links. With no query, the list ranks notes by proximity to the active note and excludes existing links. Typing filters those neighbours by title or alias and adds candidates related to the current paragraph; a shared index without a local model uses word search instead. Press Enter to replace the trigger and query with a link, or Escape to dismiss. Paragraph embedding is local and is delayed until typing pauses. The explicit insertion command remains available.
 
 In an indexed note, **Insert a related-note link** offers up to 30 semantically close notes that are not already linked in either direction. Filter the list by path and choose one to insert its link at the cursor. This is an explicit command, not automatic inline completion; if text is selected, the link is inserted after it rather than replacing it.
 

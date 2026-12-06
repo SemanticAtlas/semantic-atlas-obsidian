@@ -66,6 +66,8 @@ Documentation only: the same plugin as 0.3.0, with the README of the community d
 
 ### Added
 
+- Offer configurable inline link suggestions while typing in indexed notes.
+
 - Show Obsidian page previews on hover over note results and lists, including unambiguous passage headings.
 
 - Shared analysis: with index sharing on, the computer also shares its landscape analysis (`analysis.safetensors`, at most every ten minutes). A phone or tablet reading the snapshot uses it when it matches the notes it has read, instead of computing the analysis again (close to a minute on a large vault); otherwise it computes it once and keeps it for the next starts.

@@ -12,7 +12,7 @@ import { DEFAULT_GRAPH_KEYS, readGraphKeys, type GraphKeys } from '../views/grap
 import { readPerformancePreset, type PerformancePreset } from './performance';
 import { CLIPSTRAL_ID } from '../indexing/clipstral-model';
 
-export const SETTINGS_VERSION = 12;
+export const SETTINGS_VERSION = 13;
 
 export const RIBBON_ACTIONS = ['menu', 'research', 'explorer', 'localExplorer', 'graph', 'localGraph', 'landscape', 'search', 'related'] as const;
 export type RibbonAction = (typeof RIBBON_ACTIONS)[number];
@@ -109,11 +109,14 @@ export interface LlmSettings {
 
 export const DEFAULT_LLM_SETTINGS: Readonly<LlmSettings> = Object.freeze({ provider: 'off', baseUrl: '', model: '', secretId: '' });
 
+export interface InlineSuggestionSettings { enabled: boolean; trigger: string; limit: number }
+
 export interface SemanticAtlasSettings {
 	version: typeof SETTINGS_VERSION;
 	/** Show debug and warning messages in the developer console. */
 	debug: boolean;
 	show3dWidget: boolean;
+	inlineSuggestions: InlineSuggestionSettings;
 	index: IndexSettings;
 	analysis: AnalysisSettings;
 	llm: LlmSettings;
@@ -154,6 +157,7 @@ export const DEFAULT_SETTINGS: Readonly<SemanticAtlasSettings> = Object.freeze({
 	version: SETTINGS_VERSION,
 	debug: false,
 	show3dWidget: true,
+	inlineSuggestions: { enabled: true, trigger: ';;', limit: 10 },
 	index: DEFAULT_INDEX_SETTINGS,
 	analysis: DEFAULT_ANALYSIS_SETTINGS,
 	llm: DEFAULT_LLM_SETTINGS,
@@ -210,6 +214,8 @@ const MIGRATIONS: ReadonlyArray<(raw: Raw) => Raw> = [
 	(raw) => ({ ...raw, version: 11 }),
 	// 11 -> 12: make the question view discoverable while retaining the other ribbon choices.
 	(raw) => ({ ...raw, version: 12 }),
+	// 12 -> 13: enable configurable inline link suggestions.
+	(raw) => ({ ...raw, version: 13 }),
 ];
 
 const bool = (v: unknown, d: boolean): boolean => (typeof v === 'boolean' ? v : d);
@@ -275,10 +281,19 @@ const normalizeAnalysis = (raw: unknown): AnalysisSettings => {
 	};
 };
 
+export function validInlineTrigger(value: unknown): value is string {
+	return typeof value === 'string' && value.length >= 1 && value.length <= 3 && !/\s/.test(value);
+}
+const normalizeInlineSuggestions = (raw: unknown): InlineSuggestionSettings => {
+	const r = isRecord(raw) ? raw : {};
+	return { enabled: bool(r.enabled, true), trigger: validInlineTrigger(r.trigger) ? r.trigger : ';;', limit: typeof r.limit === 'number' && Number.isInteger(r.limit) && r.limit >= 1 && r.limit <= 30 ? r.limit : 10 };
+};
+
 const normalize = (raw: Raw): SemanticAtlasSettings => ({
 	version: SETTINGS_VERSION,
 	debug: typeof raw.debug === 'boolean' ? raw.debug : DEFAULT_SETTINGS.debug,
 	show3dWidget: bool(raw.show3dWidget, DEFAULT_SETTINGS.show3dWidget),
+	inlineSuggestions: normalizeInlineSuggestions(raw.inlineSuggestions),
 	index: normalizeIndex(raw.index),
 	analysis: normalizeAnalysis(raw.analysis),
 	llm: normalizeLlm(raw.llm),

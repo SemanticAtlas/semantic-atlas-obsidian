@@ -1,4 +1,10 @@
 export const en = {
+	'settings.inline.name': "Inline link suggestions",
+	'settings.inline.desc': "Suggest related notes while typing in the editor.",
+	'settings.inline.trigger': "Suggestion trigger",
+	'settings.inline.triggerDesc': "Enter one to three non-space characters.",
+	'settings.inline.limit': "Number of suggestions",
+	'settings.inline.limitDesc': "Maximum number of suggestions displayed.",
 	'settings.model.clipstral': 'Clipstral 1B (experimental, local desktop)',
 	'clipstral.configure': 'Configure Clipstral',
 	'clipstral.needDesktop': 'Enable the Semantic Atlas desktop add-on to configure Clipstral.',

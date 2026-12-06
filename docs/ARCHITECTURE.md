@@ -77,3 +77,5 @@ An abridged example (omitted fields use their defaults):
 ## Build
 
 `npm run build` type-checks, then bundles `src/main.ts` into a single `main.js` (CommonJS, ES2021, minified, licenses kept at the end). The build is reproducible: CI builds twice and compares the SHA-256, because the community directory rebuilds the plugin and compares it with the release.
+
+Inline link suggestions are enabled by default and store their trigger and limit in settings version 13. The editor integration excludes existing links and never writes to the destination note; paragraph embedding uses the configured local index provider.
