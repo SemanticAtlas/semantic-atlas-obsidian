@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-06
+
+### Added
+
+- Offer configurable inline link suggestions while typing in indexed notes.
+
+- Show Obsidian page previews on hover over note results and lists, including unambiguous passage headings.
+
 ### Changed
 
 - Link passage results to their unambiguous, resolvable heading in copied, dragged and inserted links.
@@ -67,10 +75,6 @@ Documentation only: the same plugin as 0.3.0, with the README of the community d
 ## [0.2.2] - 2026-12-05
 
 ### Added
-
-- Offer configurable inline link suggestions while typing in indexed notes.
-
-- Show Obsidian page previews on hover over note results and lists, including unambiguous passage headings.
 
 - Shared analysis: with index sharing on, the computer also shares its landscape analysis (`analysis.safetensors`, at most every ten minutes). A phone or tablet reading the snapshot uses it when it matches the notes it has read, instead of computing the analysis again (close to a minute on a large vault); otherwise it computes it once and keeps it for the next starts.
 - Two-finger pinch to zoom and move in the map (2D and 3D), the explorer and the link graphs, from Semantic Atlas core 0.25.0.
