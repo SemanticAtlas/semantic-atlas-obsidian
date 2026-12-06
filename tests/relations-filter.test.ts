@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { collectRelations } from '../src/adapter/collect';
 import { filterRelations, type RelationsFilter } from '../src/views/relations-filter';
+import { addTagNodes, tagFromNodeId } from '../src/views/relations-tags';
 
 const data = collectRelations([
 	{ path: 'Folder/Alpha.md', title: 'Alpha', references: [{ kind: 'link', link: 'Beta', original: '[[Beta]]' }] },
@@ -12,6 +13,16 @@ const defaults: RelationsFilter = { query: '', hideOrphans: false, showUnresolve
 const ids = (filter: Partial<RelationsFilter>) => filterRelations(data, { ...defaults, ...filter }).nodes.map((node) => node.id);
 
 describe('link graph filtering', () => {
+	it('adds one node per tag and one link per note without mixing tags with note paths', () => {
+		const tagged = collectRelations([
+			{ path: 'One.md', title: 'One', tags: ['#work', '#work'], references: [] },
+			{ path: 'Two.md', title: 'Two', tags: ['#work', '#work/project'], references: [] },
+		], () => null);
+		const graph = addTagNodes(tagged);
+		expect(graph.nodes.filter((node) => tagFromNodeId(node.id)).map((node) => node.label)).toEqual(['#work', '#work/project']);
+		expect(graph.edges).toHaveLength(3);
+		expect(tagFromNodeId('One.md')).toBeNull();
+	});
 	it('matches names and paths case-insensitively and removes edges to filtered notes', () => {
 		const result = filterRelations(data, { ...defaults, query: 'FOLDER' });
 		expect(result.nodes.map((node) => node.id)).toEqual(['Folder/Alpha.md', 'Folder/Beta.md']);

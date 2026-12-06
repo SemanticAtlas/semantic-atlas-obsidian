@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Organize link graph controls under a gear, with local link directions, tag nodes, label and arrow toggles, text fade, link thickness, creation-date animation and a deterministic radial layout.
+
 ## [0.5.0] - 2026-12-06
 
 ### Added

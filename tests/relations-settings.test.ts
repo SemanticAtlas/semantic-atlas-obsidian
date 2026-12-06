@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_NODE_SCALE, NODE_SCALE_LIMITS, readNodeScale } from '../src/views/relations-settings';
+import { DEFAULT_NODE_SCALE, NODE_SCALE_LIMITS, readNodeScale, readRelationsDisplay } from '../src/views/relations-settings';
 
 describe('node size of the link graph', () => {
 	it('keeps a scale between the limits, on their steps, and 1 by default', () => {
@@ -12,5 +12,13 @@ describe('node size of the link graph', () => {
 		expect(readNodeScale('big')).toBe(1);
 		expect(readNodeScale(undefined)).toBe(1);
 		expect(readNodeScale(Number.NaN)).toBe(1);
+	});
+});
+
+describe('link graph display', () => {
+	it('defaults to selective labels and validates saved display settings', () => {
+		expect(readRelationsDisplay(undefined)).toEqual({ showAllLabels: false, showArrows: true, linkWidth: 1, labelFade: 0 });
+		expect(readRelationsDisplay({ showAllLabels: true, showArrows: false, linkWidth: 10, labelFade: 7 })).toEqual({ showAllLabels: true, showArrows: false, linkWidth: 4, labelFade: 4 });
+		expect(readRelationsDisplay({ showAllLabels: 'yes', showArrows: null, linkWidth: NaN })).toEqual({ showAllLabels: false, showArrows: true, linkWidth: 1, labelFade: 0 });
 	});
 });

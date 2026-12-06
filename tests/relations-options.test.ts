@@ -27,10 +27,10 @@ describe('link graph options', () => {
 		container.listeners.get('toggle')?.();
 		expect(resized).toHaveBeenCalledOnce();
 	});
-	it('keeps global graph controls visible and follows restored local state', () => {
+	it('keeps global graph controls collapsed and follows restored local state', () => {
 		const root = new Element();
 		const controls = createRelationsOptions(root as unknown as HTMLElement, 'Options', 'Legend', false, () => {});
-		expect(controls.container.open).toBe(true);
+		expect(controls.container.open).toBe(false);
 		updateRelationsOptionsDefault(controls.container, true);
 		expect(controls.container.open).toBe(false);
 	});

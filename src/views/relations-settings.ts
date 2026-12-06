@@ -38,3 +38,14 @@ export function readNodeScale(value: unknown): number {
 	const { min, max, step } = NODE_SCALE_LIMITS;
 	return Math.min(max, Math.max(min, Math.round(value / step) * step));
 }
+
+export interface RelationsDisplay { showAllLabels: boolean; showArrows: boolean; linkWidth: number; labelFade: number }
+export function readRelationsDisplay(value: unknown): RelationsDisplay {
+	const raw = typeof value === 'object' && value !== null ? value as Record<string, unknown> : {};
+	return {
+		showAllLabels: typeof raw.showAllLabels === 'boolean' ? raw.showAllLabels : false,
+		showArrows: typeof raw.showArrows === 'boolean' ? raw.showArrows : true,
+		linkWidth: typeof raw.linkWidth === 'number' && Number.isFinite(raw.linkWidth) ? Math.min(4, Math.max(0.25, raw.linkWidth)) : 1,
+		labelFade: typeof raw.labelFade === 'number' && Number.isFinite(raw.labelFade) ? Math.min(4, Math.max(0, raw.labelFade)) : 0,
+	};
+}

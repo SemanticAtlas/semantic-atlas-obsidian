@@ -6,20 +6,27 @@ import { CATEGORY_BY, NUMBER_BY, SIZE_BY, type SizeBy, type VariableContext } fr
 import type SemanticAtlasPlugin from '../main';
 import { relationsEncoding, type RelationsColourBy } from './relations-encoding';
 import { fitRelations, zoomRelations } from './relations-navigation';
-import { DEFAULT_NODE_SCALE, DEFAULT_RELATIONS_FORCES, NODE_SCALE_LIMITS, RELATIONS_FORCE_LIMITS, readNodeScale, readRelationsForces, type RelationsForces } from './relations-settings';
+import { DEFAULT_NODE_SCALE, DEFAULT_RELATIONS_FORCES, NODE_SCALE_LIMITS, RELATIONS_FORCE_LIMITS, readNodeScale, readRelationsForces, readRelationsDisplay, type RelationsDisplay, type RelationsForces } from './relations-settings';
 import { installGraphKeyboard } from './graph-keyboard';
 import { filterRelations } from './relations-filter';
 import { propertyLinksInScope } from './property-relations';
 import { applyRelationsGroups, readRelationsGroups, type RelationsGroup } from './relations-groups';
 import { createRelationsOptions, updateRelationsOptionsDefault, wrapRelationsList } from './relations-options';
+import { addTagNodes, tagFromNodeId } from './relations-tags';
+import { relationsAtTime } from './relations-timeline';
+import { localRelations } from './relations-local';
 
 export const VIEW_TYPE_RELATIONS = 'semantic-atlas-relations';
 
 export interface RelationsViewState extends Record<string, unknown> {
 	local: boolean;
 	depth: number;
+	localIncoming: boolean;
+	localOutgoing: boolean;
+	localNeighbors: boolean;
 	showUnresolved: boolean;
 	showAttachments: boolean;
+	showTags: boolean;
 	colourBy: RelationsColourBy;
 	sizeBy: SizeBy;
 	/** Factor applied to every node radius. */
@@ -35,6 +42,8 @@ export interface RelationsViewState extends Record<string, unknown> {
 	customGroups: RelationsGroup[];
 	/** Empty means all properties; other link layers remain visible. */
 	propertyName: string;
+	display: RelationsDisplay;
+	layout: 'force' | 'static';
 }
 
 const LINK_LAYERS: readonly LinkLayer[] = ['link', 'embed', 'property'];
@@ -44,10 +53,10 @@ const isSize = (value: unknown): value is SizeBy => typeof value === 'string' &&
 const NEIGHBOUR_COUNTS = [1, 3, 5, 10, 15] as const;
 const SUGGESTION_COUNTS = [10, 25, 50, 100, 200] as const;
 const DEFAULT_STATE: RelationsViewState = {
-	local: false, depth: 1, showUnresolved: false, showAttachments: false, colourBy: 'cluster', sizeBy: 'degree', nodeScale: DEFAULT_NODE_SCALE,
+	local: false, depth: 1, localIncoming: true, localOutgoing: true, localNeighbors: false, showUnresolved: false, showAttachments: false, showTags: false, colourBy: 'cluster', sizeBy: 'degree', nodeScale: DEFAULT_NODE_SCALE,
 	layers: [...LINK_LAYERS], forces: { ...DEFAULT_RELATIONS_FORCES },
 	semanticNeighbours: false, suggestedLinks: false, neighbourCount: 3, suggestionCount: 50,
-	query: '', hideOrphans: false, customGroups: [], propertyName: '',
+	query: '', hideOrphans: false, customGroups: [], propertyName: '', display: readRelationsDisplay(undefined), layout: 'force',
 };
 const REFRESH_DELAY_MS = 1000;
 
@@ -74,6 +83,8 @@ export class RelationsLeafView extends ItemView {
 	private propertyListOpen = false;
 	private propertyListLimit = 100;
 	private mountTicket = 0;
+	private filtersOpen = true;
+	private displayOpen = true;
 	private forcesOpen = false;
 	private groupsOpen = false;
 	private styleTicket = 0;
@@ -82,6 +93,10 @@ export class RelationsLeafView extends ItemView {
 	private expanded = false;
 	private expandedEl: HTMLElement | null = null;
 	private filterTimer: number | null = null;
+	private timelineTimer: number | null = null;
+	private timelineCutoff: number | null = null;
+	private timelineSource: CollectedRelations | null = null;
+	private timelineDates = new Map<string, number>();
 	private focusFiltered = false;
 	private pendingSelection: string | null = null;
 
@@ -132,9 +147,13 @@ export class RelationsLeafView extends ItemView {
 		if (isState(state)) {
 			this.state = {
 				local: typeof state.local === 'boolean' ? state.local : this.state.local,
-				depth: typeof state.depth === 'number' ? Math.min(3, Math.max(1, Math.round(state.depth))) : this.state.depth,
+				depth: typeof state.depth === 'number' && Number.isFinite(state.depth) ? Math.min(5, Math.max(1, Math.round(state.depth))) : this.state.depth,
+				localIncoming: typeof state.localIncoming === 'boolean' ? state.localIncoming : this.state.localIncoming,
+				localOutgoing: typeof state.localOutgoing === 'boolean' ? state.localOutgoing : this.state.localOutgoing,
+				localNeighbors: typeof state.localNeighbors === 'boolean' ? state.localNeighbors : this.state.localNeighbors,
 				showUnresolved: typeof state.showUnresolved === 'boolean' ? state.showUnresolved : this.state.showUnresolved,
 				showAttachments: typeof state.showAttachments === 'boolean' ? state.showAttachments : this.state.showAttachments,
+				showTags: typeof state.showTags === 'boolean' ? state.showTags : this.state.showTags,
 				colourBy: isColour(state.colourBy) ? state.colourBy : typeof state.colourByCluster === 'boolean' ? (state.colourByCluster ? 'cluster' : 'theme') : this.state.colourBy,
 				sizeBy: isSize(state.sizeBy) ? state.sizeBy : this.state.sizeBy,
 				nodeScale: state.nodeScale === undefined ? this.state.nodeScale : readNodeScale(state.nodeScale),
@@ -148,6 +167,8 @@ export class RelationsLeafView extends ItemView {
 				hideOrphans: typeof state.hideOrphans === 'boolean' ? state.hideOrphans : this.state.hideOrphans,
 				customGroups: state.customGroups === undefined ? this.state.customGroups : readRelationsGroups(state.customGroups),
 				propertyName: typeof state.propertyName === 'string' ? state.propertyName.slice(0, 512) : this.state.propertyName,
+				display: state.display === undefined ? this.state.display : readRelationsDisplay(state.display),
+				layout: state.layout === 'static' || state.layout === 'force' ? state.layout : this.state.layout,
 			};
 		}
 		if (previousState.local !== this.state.local) {
@@ -164,12 +185,14 @@ export class RelationsLeafView extends ItemView {
 		const { contentEl } = this;
 		contentEl.empty();
 		contentEl.addClass('semantic-atlas-relations');
-		const options = createRelationsOptions(contentEl, this.plugin.t('relations.options'), this.plugin.t('relations.legend'), this.state.local, () => this.graph?.notifyResize());
+		this.message = contentEl.createEl('p', { cls: 'semantic-atlas-message', text: this.plugin.t('relations.loading') });
+		this.host = contentEl.createDiv({ cls: 'semantic-atlas-relations-host' });
+		const options = createRelationsOptions(this.host, this.plugin.t('relations.options'), this.plugin.t('relations.legend'), this.state.local, () => this.graph?.notifyResize());
+		const summary = options.container.querySelector('summary');
+		if (summary) { summary.setAttribute('aria-label', this.plugin.t('relations.options')); summary.setAttribute('title', this.plugin.t('relations.options')); setIcon(summary, 'settings'); }
 		this.options = options.container;
 		this.toolbar = options.toolbar;
 		this.legend = options.legend;
-		this.message = contentEl.createEl('p', { cls: 'semantic-atlas-message', text: this.plugin.t('relations.loading') });
-		this.host = contentEl.createDiv({ cls: 'semantic-atlas-relations-host' });
 		this.register(installGraphKeyboard(this.host, () => this.plugin.settings.graphKeys));
 		this.navigationEl = this.host.createDiv({ cls: 'semantic-atlas-relations-navigation' });
 		this.renderNavigation();
@@ -215,6 +238,11 @@ export class RelationsLeafView extends ItemView {
 		this.styleTicket++;
 		if (this.refreshTimer !== null) window.clearTimeout(this.refreshTimer);
 		if (this.filterTimer !== null) window.clearTimeout(this.filterTimer);
+		if (this.timelineTimer !== null) window.clearInterval(this.timelineTimer);
+		this.timelineTimer = null;
+		this.timelineCutoff = null;
+		this.timelineSource = null;
+		this.timelineDates.clear();
 		this.refreshTimer = null;
 		this.filterTimer = null;
 		this.graph?.dispose();
@@ -274,10 +302,30 @@ export class RelationsLeafView extends ItemView {
 		if (!bar) return;
 		const t = this.plugin.t;
 		bar.empty();
+		const section = (title: string, open: boolean, update: (open: boolean) => void): HTMLElement => {
+			const details = bar.createEl('details', { cls: 'semantic-atlas-relations-section' });
+			details.open = open;
+			details.createEl('summary', { text: title });
+			details.addEventListener('toggle', () => update(details.open));
+			return details.createDiv({ cls: 'semantic-atlas-relations-section-content' });
+		};
+		const filters = section(t('relations.filters'), this.filtersOpen, (open) => { this.filtersOpen = open; });
+		const groups = section(t('relations.groups'), this.groupsOpen, (open) => { this.groupsOpen = open; });
+		const display = section(t('relations.display'), this.displayOpen, (open) => { this.displayOpen = open; });
+		const forces = section(t('explorer.panel.forces'), this.forcesOpen, (open) => { this.forcesOpen = open; });
+		const resetAll = bar.createEl('button', { text: t('relations.resetSettings') });
+		resetAll.addEventListener('click', () => {
+			this.stopTimeline(false);
+			this.state = { ...DEFAULT_STATE, local: this.state.local, layers: [...LINK_LAYERS], forces: { ...DEFAULT_RELATIONS_FORCES }, display: readRelationsDisplay(undefined), customGroups: [] };
+			this.app.workspace.requestSaveLayout();
+			this.renderToolbar();
+			void this.mountGraph();
+		});
 
-		const search = bar.createEl('input', { type: 'search', cls: 'semantic-atlas-relations-filter', attr: { placeholder: t('relations.filter'), 'aria-label': t('relations.filter') } });
+		const search = filters.createEl('input', { type: 'search', cls: 'semantic-atlas-relations-filter', attr: { placeholder: t('relations.filter'), 'aria-label': t('relations.filter') } });
 		search.value = this.state.query;
 		search.addEventListener('input', () => {
+			if (this.timelineTimer !== null) this.stopTimeline(false);
 			this.state = { ...this.state, query: search.value };
 			this.app.workspace.requestSaveLayout();
 			if (this.filterTimer !== null) window.clearTimeout(this.filterTimer);
@@ -286,39 +334,84 @@ export class RelationsLeafView extends ItemView {
 				this.refresh();
 			}, 250);
 		});
-		const orphansLabel = bar.createEl('label', { cls: 'semantic-atlas-toggle' });
+		const orphansLabel = filters.createEl('label', { cls: 'semantic-atlas-toggle' });
 		const orphans = orphansLabel.createEl('input', { type: 'checkbox' });
 		orphans.checked = this.state.hideOrphans;
 		orphansLabel.appendText(t('relations.hideOrphans'));
 		orphans.addEventListener('change', () => void this.updateState({ hideOrphans: orphans.checked }));
 
-		const localLabel = bar.createEl('label', { cls: 'semantic-atlas-toggle' });
+		const localLabel = filters.createEl('label', { cls: 'semantic-atlas-toggle' });
 		const local = localLabel.createEl('input', { type: 'checkbox' });
 		local.checked = this.state.local;
 		localLabel.appendText(t('relations.local'));
 		local.addEventListener('change', () => void this.updateState({ local: local.checked }));
 
-		const depthLabel = bar.createEl('label', { cls: 'semantic-atlas-depth' });
+		const depthLabel = filters.createEl('label', { cls: 'semantic-atlas-depth' });
 		depthLabel.appendText(t('relations.depth'));
 		const depth = depthLabel.createEl('select');
-		for (const d of [1, 2, 3]) depth.createEl('option', { text: String(d), value: String(d) });
+		for (const d of [1, 2, 3, 4, 5]) depth.createEl('option', { text: String(d), value: String(d) });
 		depth.value = String(this.state.depth);
 		depth.disabled = !this.state.local;
 		depth.addEventListener('change', () => void this.updateState({ depth: Number(depth.value) }));
+		for (const key of ['localIncoming', 'localOutgoing', 'localNeighbors'] as const) {
+			const label = filters.createEl('label', { cls: 'semantic-atlas-toggle' });
+			const input = label.createEl('input', { type: 'checkbox' });
+			input.checked = this.state[key];
+			input.disabled = !this.state.local;
+			label.appendText(t(`relations.${key}`));
+			input.addEventListener('change', () => void this.updateState({ [key]: input.checked }));
+		}
 
-		const ghostsLabel = bar.createEl('label', { cls: 'semantic-atlas-toggle' });
+		const ghostsLabel = filters.createEl('label', { cls: 'semantic-atlas-toggle' });
 		const ghosts = ghostsLabel.createEl('input', { type: 'checkbox' });
 		ghosts.checked = this.state.showUnresolved;
 		ghostsLabel.appendText(t('relations.showUnresolved'));
 		ghosts.addEventListener('change', () => void this.updateState({ showUnresolved: ghosts.checked }));
 
-		const attachmentsLabel = bar.createEl('label', { cls: 'semantic-atlas-toggle' });
+		const attachmentsLabel = filters.createEl('label', { cls: 'semantic-atlas-toggle' });
 		const attachments = attachmentsLabel.createEl('input', { type: 'checkbox' });
 		attachments.checked = this.state.showAttachments;
 		attachmentsLabel.appendText(t('relations.showAttachments'));
 		attachments.addEventListener('change', () => void this.updateState({ showAttachments: attachments.checked }));
 
-		const colourLabel = bar.createEl('label', { cls: 'semantic-atlas-depth' });
+		const tagsLabel = filters.createEl('label', { cls: 'semantic-atlas-toggle' });
+		const tags = tagsLabel.createEl('input', { type: 'checkbox' });
+		tags.checked = this.state.showTags;
+		tagsLabel.appendText(t('relations.showTags'));
+		tags.addEventListener('change', () => void this.updateState({ showTags: tags.checked }));
+
+		const layoutLabel = display.createEl('label', { cls: 'semantic-atlas-depth' });
+		layoutLabel.appendText(t('relations.layout'));
+		const layout = layoutLabel.createEl('select');
+		for (const value of ['force', 'static'] as const) layout.createEl('option', { value, text: t(`relations.layout.${value}`) });
+		layout.value = this.state.layout;
+		layout.addEventListener('change', () => { if (layout.value === 'force' || layout.value === 'static') void this.updateState({ layout: layout.value }); });
+		for (const key of ['showAllLabels', 'showArrows'] as const) {
+			const label = display.createEl('label', { cls: 'semantic-atlas-toggle' });
+			const input = label.createEl('input', { type: 'checkbox' });
+			input.checked = this.state.display[key];
+			label.appendText(t(`relations.${key}`));
+			input.addEventListener('change', () => void this.updateState({ display: { ...this.state.display, [key]: input.checked } }));
+		}
+		const widthLabel = display.createEl('label', { cls: 'semantic-atlas-depth' });
+		widthLabel.appendText(t('relations.linkWidth'));
+		const width = widthLabel.createEl('input', { type: 'range', attr: { min: '0.25', max: '4', step: '0.25' } });
+		width.value = String(this.state.display.linkWidth);
+		const widthValue = widthLabel.createSpan({ text: `×${width.value}` });
+		width.addEventListener('input', () => { widthValue.setText(`×${width.value}`); this.graph?.setDisplay({ ...this.state.display, linkWidth: Number(width.value) }); });
+		width.addEventListener('change', () => void this.updateState({ display: readRelationsDisplay({ ...this.state.display, linkWidth: Number(width.value) }) }));
+		const fadeLabel = display.createEl('label', { cls: 'semantic-atlas-depth' });
+		fadeLabel.appendText(t('relations.labelFade'));
+		const fade = fadeLabel.createEl('input', { type: 'range', attr: { min: '0', max: '4', step: '0.25' } });
+		fade.value = String(this.state.display.labelFade);
+		fade.disabled = !this.state.display.showAllLabels;
+		const fadeValue = fadeLabel.createSpan({ text: fade.value });
+		fade.addEventListener('input', () => { fadeValue.setText(fade.value); this.graph?.setDisplay({ ...this.state.display, labelFade: Number(fade.value) }); });
+		fade.addEventListener('change', () => void this.updateState({ display: readRelationsDisplay({ ...this.state.display, labelFade: Number(fade.value) }) }));
+		const animate = display.createEl('button', { text: t(this.timelineTimer === null ? 'relations.animate' : 'relations.stopAnimation') });
+		animate.addEventListener('click', () => { if (this.timelineTimer === null) this.startTimeline(); else this.stopTimeline(); });
+
+		const colourLabel = display.createEl('label', { cls: 'semantic-atlas-depth' });
 		colourLabel.appendText(t('explorer.colourBy'));
 		const colour = colourLabel.createEl('select');
 		for (const value of COLOUR_OPTIONS) {
@@ -328,14 +421,14 @@ export class RelationsLeafView extends ItemView {
 		colour.value = this.state.colourBy;
 		colour.addEventListener('change', () => { if (isColour(colour.value)) void this.updateState({ colourBy: colour.value }); });
 
-		const sizeLabel = bar.createEl('label', { cls: 'semantic-atlas-depth' });
+		const sizeLabel = display.createEl('label', { cls: 'semantic-atlas-depth' });
 		sizeLabel.appendText(t('explorer.sizeBy'));
 		const size = sizeLabel.createEl('select');
 		for (const value of SIZE_BY) size.createEl('option', { value, text: t(`explorer.size.${value}`) });
 		size.value = this.state.sizeBy;
 		size.addEventListener('change', () => { if (isSize(size.value)) void this.updateState({ sizeBy: size.value }); });
 
-		const scaleLabel = bar.createEl('label', { cls: 'semantic-atlas-depth' });
+		const scaleLabel = display.createEl('label', { cls: 'semantic-atlas-depth' });
 		scaleLabel.appendText(t('relations.nodeSize'));
 		const { min, max, step } = NODE_SCALE_LIMITS;
 		const scale = scaleLabel.createEl('input', { type: 'range', attr: { min: String(min), max: String(max), step: String(step), 'aria-valuetext': `×${this.state.nodeScale}` } });
@@ -350,7 +443,7 @@ export class RelationsLeafView extends ItemView {
 		});
 		scale.addEventListener('change', () => void this.updateState({ nodeScale: readNodeScale(Number(scale.value)) }));
 
-		const layers = bar.createDiv({ cls: 'semantic-atlas-explorer-edges', attr: { role: 'group', 'aria-label': t('explorer.edges') } });
+		const layers = filters.createDiv({ cls: 'semantic-atlas-explorer-edges', attr: { role: 'group', 'aria-label': t('explorer.edges') } });
 		for (const layer of LINK_LAYERS) {
 			const label = layers.createEl('label', { cls: 'semantic-atlas-toggle' });
 			const input = label.createEl('input', { type: 'checkbox' });
@@ -372,7 +465,7 @@ export class RelationsLeafView extends ItemView {
 		propertySelect.value = this.state.propertyName;
 		propertySelect.disabled = !this.state.layers.includes('property');
 		propertySelect.addEventListener('change', () => void this.updateState({ propertyName: propertySelect.value }));
-		const propertyList = bar.createEl('details', { cls: 'semantic-atlas-property-relations' });
+		const propertyList = filters.createEl('details', { cls: 'semantic-atlas-property-relations' });
 		this.propertyList = propertyList;
 		propertyList.open = this.propertyListOpen;
 		propertyList.createEl('summary', { text: t('relations.propertyDetails') });
@@ -405,10 +498,6 @@ export class RelationsLeafView extends ItemView {
 			review.addEventListener('click', () => void this.plugin.openExplorer(null, true));
 		}
 
-		const groups = bar.createEl('details', { cls: 'semantic-atlas-relations-groups' });
-		groups.open = this.groupsOpen;
-		groups.createEl('summary', { text: t('relations.customGroups') });
-		groups.addEventListener('toggle', () => { this.groupsOpen = groups.open; });
 		groups.createEl('p', { cls: 'semantic-atlas-message', text: t('relations.customGroupsHint') });
 		this.state.customGroups.forEach((group, index) => {
 			const row = groups.createDiv({ cls: 'semantic-atlas-relations-group' });
@@ -431,11 +520,7 @@ export class RelationsLeafView extends ItemView {
 		const addGroup = groups.createEl('button', { text: t('relations.addGroup') });
 		addGroup.addEventListener('click', () => void this.updateState({ customGroups: [...this.state.customGroups, { query: '', colour: '#7c3aed' }] }));
 
-		const details = bar.createEl('details', { cls: 'semantic-atlas-relations-forces' });
-		details.open = this.forcesOpen;
-		details.createEl('summary', { text: t('explorer.panel.forces') });
-		details.addEventListener('toggle', () => { this.forcesOpen = details.open; });
-		const controls = details.createDiv({ cls: 'semantic-atlas-relations-force-controls' });
+		const controls = forces.createDiv({ cls: 'semantic-atlas-relations-force-controls' });
 		for (const [key, min, max, step] of RELATIONS_FORCE_LIMITS) {
 			const label = controls.createEl('label');
 			label.appendText(t(`forces.${key}`));
@@ -449,7 +534,7 @@ export class RelationsLeafView extends ItemView {
 		}
 		const reset = controls.createEl('button', { text: t('forces.reset') });
 		reset.addEventListener('click', () => void this.updateState({ forces: { ...DEFAULT_RELATIONS_FORCES } }));
-		details.createEl('p', { cls: 'semantic-atlas-message', text: t('relations.forcesHint') });
+		forces.createEl('p', { cls: 'semantic-atlas-message', text: t('relations.forcesHint') });
 	}
 
 	private updateGroupValues(customGroups: RelationsGroup[]): void {
@@ -458,7 +543,47 @@ export class RelationsLeafView extends ItemView {
 		void this.updateStyles();
 	}
 
+	private creationDates(data: CollectedRelations): Map<string, number> {
+		const dates = new Map<string, number>();
+		for (const node of data.nodes) {
+			const file = this.app.vault.getFileByPath(node.id);
+			if (file instanceof TFile && Number.isFinite(file.stat.ctime)) dates.set(node.id, file.stat.ctime);
+		}
+		return dates;
+	}
+
+	private startTimeline(): void {
+		if (!this.data || this.timelineTimer !== null) return;
+		const dates = [...this.creationDates(this.data).values()];
+		if (!dates.length) { new Notice(this.plugin.t('relations.noDates')); return; }
+		let min = Infinity, max = -Infinity;
+		for (const date of dates) { min = Math.min(min, date); max = Math.max(max, date); }
+		let step = 0;
+		this.timelineSource = this.data;
+		this.timelineDates = this.creationDates(this.data);
+		this.timelineCutoff = min;
+		this.refresh();
+		this.timelineTimer = window.setInterval(() => {
+			step++;
+			this.timelineCutoff = min + (max - min) * step / 40;
+			this.refresh();
+			if (step >= 40) this.stopTimeline();
+		}, 250);
+		this.renderToolbar();
+	}
+
+	private stopTimeline(render = true): void {
+		if (this.timelineTimer !== null) window.clearInterval(this.timelineTimer);
+		this.timelineTimer = null;
+		this.timelineCutoff = null;
+		this.timelineSource = null;
+		this.timelineDates.clear();
+		if (render) { this.renderToolbar(); this.refresh(); }
+	}
+
 	private async updateState(change: Partial<RelationsViewState>): Promise<void> {
+		const wasAnimating = this.timelineTimer !== null;
+		if (wasAnimating) this.stopTimeline(false);
 		const remount = (change.showUnresolved !== undefined && change.showUnresolved !== this.state.showUnresolved)
 			|| (change.showAttachments !== undefined && change.showAttachments !== this.state.showAttachments)
 			|| change.layers !== undefined || change.forces !== undefined;
@@ -470,11 +595,14 @@ export class RelationsLeafView extends ItemView {
 		if (remount) await this.mountGraph();
 		else if (change.colourBy !== undefined || change.sizeBy !== undefined || change.customGroups !== undefined) void this.updateStyles();
 		else if (change.nodeScale !== undefined) this.graph?.setNodeScale(this.state.nodeScale);
-		else if (change.local !== undefined || change.depth !== undefined || change.hideOrphans !== undefined || change.propertyName !== undefined) this.refresh();
+		else if (change.display !== undefined) this.graph?.setDisplay(this.state.display);
+		else if (change.layout !== undefined) this.graph?.setLayout(this.state.layout);
+		else if (change.local !== undefined || change.depth !== undefined || change.localIncoming !== undefined || change.localOutgoing !== undefined || change.localNeighbors !== undefined || change.hideOrphans !== undefined || change.propertyName !== undefined || change.showTags !== undefined) this.refresh();
 		else {
 			this.updateOverlays();
 			this.updateMessage();
 		}
+		if (wasAnimating && !remount) this.refresh();
 		// The tab title depends on the mode.
 		(this.leaf as WorkspaceLeaf & { updateHeader?: () => void }).updateHeader?.();
 	}
@@ -516,6 +644,8 @@ export class RelationsLeafView extends ItemView {
 				},
 			});
 			this.graph.setNodeScale(this.state.nodeScale);
+			this.graph.setDisplay(this.state.display);
+			this.graph.setLayout(this.state.layout);
 			this.listOptions = wrapRelationsList(host, t(this.state.showAttachments ? 'relations.fileList' : 'relations.list'), this.listOpen ?? !this.state.local, () => {
 				if (this.listOptions) this.listOpen = this.listOptions.open;
 				this.graph?.notifyResize();
@@ -533,6 +663,7 @@ export class RelationsLeafView extends ItemView {
 	}
 
 	private scheduleRefresh(): void {
+		if (this.timelineTimer !== null) this.stopTimeline();
 		if (this.refreshTimer !== null) window.clearTimeout(this.refreshTimer);
 		this.refreshTimer = window.setTimeout(() => {
 			this.refreshTimer = null;
@@ -578,20 +709,26 @@ export class RelationsLeafView extends ItemView {
 		if (!this.graph) return;
 		const started = performance.now();
 		const previous = this.graph.getViewState();
-		const collected = collectRelations(readNotes(this.app), linkResolver(this.app), this.state.showAttachments ? readAttachments(this.app) : []);
-		this.allEdges = collected.edges;
-		const names = [...new Set(collected.edges.flatMap((edge) => edge.propertyName ? [edge.propertyName] : []))].sort((a, b) => a.localeCompare(b));
-		if (JSON.stringify(names) !== JSON.stringify(this.propertyNames)) {
-			this.propertyNames = names;
-			this.renderToolbar();
+		let data = this.timelineSource;
+		if (!data) {
+			const notes = collectRelations(readNotes(this.app), linkResolver(this.app), this.state.showAttachments ? readAttachments(this.app) : []);
+			const collected = this.state.showTags ? addTagNodes(notes) : notes;
+			this.allEdges = collected.edges;
+			const names = [...new Set(collected.edges.flatMap((edge) => edge.propertyName ? [edge.propertyName] : []))].sort((a, b) => a.localeCompare(b));
+			if (JSON.stringify(names) !== JSON.stringify(this.propertyNames)) {
+				this.propertyNames = names;
+				this.renderToolbar();
+			}
+			data = filterRelations(collected, {
+				propertyName: this.state.propertyName, query: this.state.query, hideOrphans: this.state.hideOrphans,
+				showUnresolved: this.state.showUnresolved, layers: this.state.layers,
+			});
+			if (this.state.local && this.lastNote) data = localRelations(data, this.lastNote, {
+				incoming: this.state.localIncoming, outgoing: this.state.localOutgoing, neighbor: this.state.localNeighbors,
+				depth: this.state.depth, layers: this.state.layers,
+			});
 		}
-		let data = filterRelations(collected, {
-			propertyName: this.state.propertyName,
-			query: this.state.query,
-			hideOrphans: this.state.hideOrphans,
-			showUnresolved: this.state.showUnresolved,
-			layers: this.state.layers,
-		});
+		if (this.timelineCutoff !== null) data = relationsAtTime(data, this.timelineDates, this.timelineCutoff);
 		this.focusFiltered = this.state.local && this.lastNote !== null && !data.nodes.some((node) => node.id === this.lastNote);
 		if (this.focusFiltered) data = { ...data, nodes: [], edges: [] };
 		this.data = data;
@@ -714,6 +851,8 @@ export class RelationsLeafView extends ItemView {
 	}
 
 	private async openNote(id: string, info?: OpenInfo): Promise<void> {
+		const tag = tagFromNodeId(id);
+		if (tag) { new Notice(this.plugin.t('relations.tagNode', { tag })); return; }
 		// From a tab in the main area, open notes in a new tab; from a sidebar, in the main area.
 		const inMainArea = this.leaf.getRoot() === this.app.workspace.rootSplit;
 		if (info?.unresolved) {
