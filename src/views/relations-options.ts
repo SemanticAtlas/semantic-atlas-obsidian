@@ -20,6 +20,12 @@ export function updateRelationsOptionsDefault(container: HTMLDetailsElement, _lo
 	container.open = false;
 }
 
+/** Hide the entire table control, or optionally expand it when enabling it. */
+export function setRelationsListVisible(container: HTMLDetailsElement, visible: boolean, open?: boolean): void {
+	container.hidden = !visible;
+	if (open !== undefined) container.open = open;
+}
+
 /** Keep the keyboard-accessible link table available without reserving graph space by default. */
 export function wrapRelationsList(host: HTMLElement, label: string, open: boolean, onToggle: () => void): HTMLDetailsElement | null {
 	const list = host.querySelector<HTMLElement>('.sa-relations-list');

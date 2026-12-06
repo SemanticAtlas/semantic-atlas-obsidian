@@ -6,12 +6,17 @@ import type { IndexState, NoteHit } from '../indexing/service';
 import { selectRelatedHits, setRelatedPreference, type RelatedPreferenceKind } from '../indexing/related-preferences';
 import { IndexProgress } from './index-progress';
 import { compileRelatedFilters, matchesRelatedFilters, type RelatedFilters } from '../indexing/related-filters';
+import { RelatedDisclosure, readRelatedVisibility } from './related-disclosure';
+import { relatedBeginning, relatedLinkKinds } from './related-context';
+import { renderRelatedScore } from './related-score';
 
 export const VIEW_TYPE_RELATED = 'semantic-atlas-related';
 
 interface RelatedState extends Record<string, unknown> {
 	hideLinked: boolean;
 	filters: RelatedFilters;
+	showNoteContent: boolean;
+	showBeginning: boolean;
 }
 
 const RESULTS = 15;
@@ -19,7 +24,10 @@ const EMPTY_FILTERS: RelatedFilters = { includePaths: '', excludePaths: '', incl
 
 /** Notes closest by meaning to the active note, with the passage that makes them close. */
 export class RelatedNotesView extends ItemView {
-	private state: RelatedState = { hideLinked: false, filters: { ...EMPTY_FILTERS } };
+	private state: RelatedState = { hideLinked: false, filters: { ...EMPTY_FILTERS }, showNoteContent: false, showBeginning: false };
+	private readonly disclosure = new RelatedDisclosure();
+	private readonly fullContentDisclosure = new RelatedDisclosure(false);
+	private optionsOpen = false;
 	private filtersOpen = false;
 	private filterTimer: number | null = null;
 	private paused = false;
@@ -59,6 +67,8 @@ export class RelatedNotesView extends ItemView {
 			const saved = state as Partial<RelatedState>;
 			this.state = {
 				hideLinked: typeof saved.hideLinked === 'boolean' ? saved.hideLinked : this.state.hideLinked,
+				showNoteContent: saved.showNoteContent === undefined ? this.state.showNoteContent : readRelatedVisibility(saved.showNoteContent),
+				showBeginning: saved.showBeginning === undefined ? this.state.showBeginning : readRelatedVisibility(saved.showBeginning),
 				filters: Object.fromEntries(Object.keys(EMPTY_FILTERS).map((key) => {
 					const value = saved.filters && typeof saved.filters === 'object' ? saved.filters[key as keyof RelatedFilters] : '';
 					return [key, typeof value === 'string' ? value.slice(0, 4000) : ''];
@@ -83,6 +93,7 @@ export class RelatedNotesView extends ItemView {
 		this.registerEvent(
 			this.app.workspace.on('file-open', (file) => {
 				if (this.paused || !file) return;
+				if (this.current !== file.path) this.fullContentDisclosure.setAll(false);
 				this.sourceTicket++;
 				this.current = file.path;
 				this.renderHeader();
@@ -176,7 +187,13 @@ export class RelatedNotesView extends ItemView {
 		if (!bar) return;
 		const t = this.plugin.t;
 		bar.empty();
-		const label = bar.createEl('label', { cls: 'semantic-atlas-toggle' });
+		const options = bar.createEl('details', { cls: 'semantic-atlas-related-options' });
+		options.open = this.optionsOpen;
+		const summary = options.createEl('summary', { attr: { 'aria-label': t('related.options'), title: t('related.options') } });
+		setIcon(summary, 'settings');
+		options.addEventListener('toggle', () => { if (options.isConnected) this.optionsOpen = options.open; });
+		const panel = options.createDiv({ cls: 'semantic-atlas-related-options-panel' });
+		const label = panel.createEl('label', { cls: 'semantic-atlas-toggle' });
 		const hide = label.createEl('input', { type: 'checkbox' });
 		hide.checked = this.state.hideLinked;
 		label.appendText(t('related.hideLinked'));
@@ -185,7 +202,26 @@ export class RelatedNotesView extends ItemView {
 			this.app.workspace.requestSaveLayout();
 			void this.render();
 		});
-		const filters = bar.createEl('details', { cls: 'semantic-atlas-related-filters' });
+		const showContent = panel.createEl('label', { cls: 'semantic-atlas-toggle' });
+		const show = showContent.createEl('input', { type: 'checkbox' });
+		show.checked = this.state.showNoteContent;
+		showContent.appendText(t('related.showContentControl'));
+		show.addEventListener('change', () => {
+			this.fullContentDisclosure.setAll(false);
+			this.state = { ...this.state, showNoteContent: show.checked };
+			this.app.workspace.requestSaveLayout();
+			void this.render();
+		});
+		const beginningLabel = panel.createEl('label', { cls: 'semantic-atlas-toggle' });
+		const beginning = beginningLabel.createEl('input', { type: 'checkbox' });
+		beginning.checked = this.state.showBeginning;
+		beginningLabel.appendText(t('related.showBeginning'));
+		beginning.addEventListener('change', () => {
+			this.state = { ...this.state, showBeginning: beginning.checked };
+			this.app.workspace.requestSaveLayout();
+			void this.render();
+		});
+		const filters = panel.createEl('details', { cls: 'semantic-atlas-related-filters' });
 		filters.open = this.filtersOpen;
 		filters.createEl('summary', { text: t('related.filters') });
 		filters.addEventListener('toggle', () => { this.filtersOpen = filters.open; });
@@ -200,6 +236,19 @@ export class RelatedNotesView extends ItemView {
 				this.app.workspace.requestSaveLayout();
 				if (this.filterTimer !== null) window.clearTimeout(this.filterTimer);
 				this.filterTimer = window.setTimeout(() => { this.filterTimer = null; void this.render(); }, 350);
+			});
+		}
+		for (const [open, icon, key] of [[false, 'chevrons-down-up', 'related.collapseAll'], [true, 'chevrons-up-down', 'related.expandAll']] as const) {
+			const label = t(key);
+			const button = bar.createEl('button', { cls: 'clickable-icon', attr: { 'aria-label': label, title: label } });
+			setIcon(button, icon);
+			button.addEventListener('click', () => {
+				this.disclosure.setAll(open);
+				if (this.state.showNoteContent) {
+					this.fullContentDisclosure.setAll(open);
+					for (const details of this.body?.querySelectorAll<HTMLDetailsElement>('[data-related-full-content]') ?? []) details.open = open;
+				}
+				this.updateDisclosure();
 			});
 		}
 		const pause = bar.createEl('button', { cls: 'clickable-icon' });
@@ -231,6 +280,24 @@ export class RelatedNotesView extends ItemView {
 			restore.addEventListener('click', () => {
 				this.plugin.setRelatedPreferences(this.plugin.settings.relatedPreferences.filter((entry) => entry.source !== this.current || entry.kind !== 'hidden'));
 			});
+		}
+	}
+
+	private updateDisclosure(): void {
+		for (const item of this.body?.querySelectorAll<HTMLElement>('[data-related-item]') ?? []) {
+			const id = item.dataset.relatedItem;
+			const note = item.dataset.relatedName;
+			const button = item.querySelector<HTMLButtonElement>('[data-related-toggle]');
+			const content = item.querySelector<HTMLElement>('[data-related-body]');
+			if (!id || !note || !button || !content) continue;
+			const open = this.disclosure.isOpen(id);
+			content.hidden = !open;
+			button.empty();
+			setIcon(button, open ? 'chevron-down' : 'chevron-right');
+			const label = this.plugin.t(open ? 'related.collapseNote' : 'related.expandNote', { note });
+			button.setAttribute('aria-label', label);
+			button.setAttribute('title', label);
+			button.setAttribute('aria-expanded', String(open));
 		}
 	}
 
@@ -326,8 +393,13 @@ export class RelatedNotesView extends ItemView {
 			const file = this.app.vault.getFileByPath(hit.id);
 			if (!(file instanceof TFile)) continue;
 			const item = list.createEl('li', { cls: 'semantic-atlas-related-item' });
+			item.dataset.relatedItem = hit.id;
+			item.dataset.relatedName = file.basename;
 			const row = item.createDiv({ cls: 'semantic-atlas-related-row' });
+			const toggle = row.createEl('button', { cls: 'clickable-icon', attr: { 'data-related-toggle': '' } });
+			toggle.addEventListener('click', () => { this.disclosure.toggle(hit.id); this.updateDisclosure(); });
 			const title = row.createEl('a', { cls: 'internal-link semantic-atlas-related-title', text: file.basename, href: '#' });
+			title.setAttribute('title', file.basename);
 			bindNoteHover(this.app, title, file.path, hit.passage?.headings);
 			title.draggable = true;
 			title.setAttribute('data-href', file.path);
@@ -338,6 +410,13 @@ export class RelatedNotesView extends ItemView {
 			title.addEventListener('dragstart', (e) => {
 				e.dataTransfer?.setData('text/plain', this.app.fileManager.generateMarkdownLink(file, source, passageSubpathForFile(this.app, file, hit.passage?.headings)));
 			});
+			renderRelatedScore(row, hit.score);
+			const kinds = row.createSpan({ cls: 'semantic-atlas-related-kinds', attr: { role: 'group', 'aria-label': t('related.linkKinds') } });
+			for (const kind of relatedLinkKinds(this.app.metadataCache.resolvedLinks, source, hit.id)) {
+				const label = t(`related.link.${kind}`);
+				const icon = kinds.createSpan({ attr: { role: 'img', 'aria-label': label, title: label } });
+				setIcon(icon, kind === 'semantic' ? 'sparkles' : kind === 'incoming' ? 'arrow-down-left' : 'arrow-up-right');
+			}
 			if (!this.textSource) {
 				const isPinned = this.plugin.settings.relatedPreferences.some((entry) => entry.source === source && entry.target === hit.id && entry.kind === 'pinned');
 				const pinLabel = t(isPinned ? 'related.unpin' : 'related.pin', { note: file.basename });
@@ -350,23 +429,34 @@ export class RelatedNotesView extends ItemView {
 				setIcon(hideButton, 'eye-off');
 				hideButton.addEventListener('click', () => this.updatePreference(source, hit.id, 'hidden'));
 			}
-			const meta = item.createDiv({ cls: 'semantic-atlas-related-meta' });
-			const bar = meta.createEl('meter', { cls: 'semantic-atlas-score' });
-			bar.min = 0;
-			bar.max = 1;
-			bar.value = Math.max(0, hit.score);
-			bar.setAttribute('aria-label', hit.score.toFixed(2));
-			meta.createSpan({ text: hit.score.toFixed(2) });
+			const content = item.createDiv({ cls: 'semantic-atlas-related-result', attr: { 'data-related-body': '' } });
+			this.updateDisclosure();
 			if (hit.passage) {
-				const excerpt = item.createDiv({ cls: 'semantic-atlas-related-excerpt' });
+				const excerpt = content.createDiv({ cls: 'semantic-atlas-related-excerpt' });
 				if (hit.passage.headings.length > 0) excerpt.createDiv({ cls: 'semantic-atlas-suggestion-path', text: hit.passage.headings.join(' › ') });
 				const text = await index.passageText(hit.id, hit.passage, 220);
 				if (ticket !== this.renderTicket) return;
 				excerpt.createDiv({ text });
 			}
-			const details = item.createEl('details');
+			if (this.state.showBeginning) {
+				try {
+					const text = await this.app.vault.cachedRead(file);
+					if (ticket !== this.renderTicket || !this.body || this.app.vault.getFileByPath(file.path) !== file) return;
+					const preview = content.createDiv({ cls: 'semantic-atlas-related-beginning' });
+					preview.createDiv({ cls: 'semantic-atlas-hint', text: t('related.beginning') });
+					preview.createDiv({ text: relatedBeginning(text, 240) || t('related.emptyBeginning') });
+				} catch (error) {
+					this.plugin.log.error('read related note beginning', error);
+					if (ticket !== this.renderTicket || !this.body) return;
+					content.createEl('p', { cls: 'semantic-atlas-message', text: t('related.contentError') });
+				}
+			}
+			if (!this.state.showNoteContent) continue;
+			const details = content.createEl('details', { attr: { 'data-related-full-content': '' } });
 			details.createEl('summary', { text: t('related.showContent') });
 			details.addEventListener('toggle', () => {
+				if (ticket !== this.renderTicket || !this.body) return;
+				this.fullContentDisclosure.set(hit.id, details.open);
 				if (!details.open || details.dataset.loaded === 'true' || details.dataset.loading === 'true') return;
 				details.dataset.loading = 'true';
 				void this.app.vault.cachedRead(file).then((content) => {
@@ -378,6 +468,7 @@ export class RelatedNotesView extends ItemView {
 					if (ticket === this.renderTicket && this.body) new Notice(t('related.contentError'));
 				}).finally(() => { delete details.dataset.loading; });
 			});
+			details.open = this.fullContentDisclosure.isOpen(hit.id);
 		}
 		if (list.childElementCount === 0) body.createEl('p', { cls: 'semantic-atlas-message', text: t('related.empty') });
 	}

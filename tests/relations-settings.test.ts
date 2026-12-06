@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_NODE_SCALE, NODE_SCALE_LIMITS, readNodeScale, readRelationsDisplay } from '../src/views/relations-settings';
+import { DEFAULT_NODE_SCALE, NODE_SCALE_LIMITS, readNodeScale, readRelationsDisplay, readShowRelationsList } from '../src/views/relations-settings';
 
 describe('node size of the link graph', () => {
 	it('keeps a scale between the limits, on their steps, and 1 by default', () => {
@@ -16,6 +16,12 @@ describe('node size of the link graph', () => {
 });
 
 describe('link graph display', () => {
+	it('hides the local link table by default while preserving explicit settings', () => {
+		expect(readShowRelationsList(undefined, true)).toBe(false);
+		expect(readShowRelationsList(undefined, false)).toBe(true);
+		expect(readShowRelationsList(true, true)).toBe(true);
+		expect(readShowRelationsList(false, false)).toBe(false);
+	});
 	it('defaults to selective labels and validates saved display settings', () => {
 		expect(readRelationsDisplay(undefined)).toEqual({ showAllLabels: false, showArrows: true, linkWidth: 1, labelFade: 0 });
 		expect(readRelationsDisplay({ showAllLabels: true, showArrows: false, linkWidth: 10, labelFade: 7 })).toEqual({ showAllLabels: true, showArrows: false, linkWidth: 4, labelFade: 4 });

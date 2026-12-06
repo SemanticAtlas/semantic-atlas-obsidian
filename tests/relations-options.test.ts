@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createRelationsOptions, updateRelationsOptionsDefault, wrapRelationsList } from '../src/views/relations-options';
+import { createRelationsOptions, updateRelationsOptionsDefault, wrapRelationsList, setRelationsListVisible } from '../src/views/relations-options';
 
 class Element {
 	open = false;
+	hidden = false;
 	text = '';
 	children: Element[] = [];
 	listeners = new Map<string, () => void>();
@@ -43,6 +44,11 @@ describe('link graph options', () => {
 		expect(disclosure.children).toContain(list);
 		disclosure.listeners.get('toggle')?.();
 		expect(resized).toHaveBeenCalledOnce();
+		setRelationsListVisible(disclosure as unknown as HTMLDetailsElement, false);
+		expect(disclosure.hidden).toBe(true);
+		setRelationsListVisible(disclosure as unknown as HTMLDetailsElement, true, true);
+		expect(disclosure.hidden).toBe(false);
+		expect(disclosure.open).toBe(true);
 	});
 
 });

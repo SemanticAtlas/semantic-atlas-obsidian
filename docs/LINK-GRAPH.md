@@ -54,7 +54,7 @@ Select the gear in the graph to open its **Filters**, **Groups**, **Display** an
 | Larger node | Higher value of the selected size variable (links by default) |
 | Ring | Selected note, or the note the local graph is centred on |
 
-The status line under the graph counts the notes, the links and the unresolved links. Under it, a table lists every note with its links and, when applicable, cluster and selected colour and size values. It gives the same information as the drawing, for keyboard and screen-reader users.
+The status line under the graph counts the notes, the links and the unresolved links. A table lists every note with its links and, when applicable, cluster and selected colour and size values. The table gives the same information as the drawing for keyboard and screen-reader users. It is hidden by default in local graphs; enable **Show links between notes** in **Display** to show it. Global graphs show it by default. The choice is saved with the view.
 
 ## Interaction
 

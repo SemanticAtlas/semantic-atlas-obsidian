@@ -6,12 +6,12 @@ import { CATEGORY_BY, NUMBER_BY, SIZE_BY, type SizeBy, type VariableContext } fr
 import type SemanticAtlasPlugin from '../main';
 import { relationsEncoding, type RelationsColourBy } from './relations-encoding';
 import { fitRelations, zoomRelations } from './relations-navigation';
-import { DEFAULT_NODE_SCALE, DEFAULT_RELATIONS_FORCES, NODE_SCALE_LIMITS, RELATIONS_FORCE_LIMITS, readNodeScale, readRelationsForces, readRelationsDisplay, type RelationsDisplay, type RelationsForces } from './relations-settings';
+import { DEFAULT_NODE_SCALE, DEFAULT_RELATIONS_FORCES, NODE_SCALE_LIMITS, RELATIONS_FORCE_LIMITS, readNodeScale, readRelationsForces, readRelationsDisplay, readShowRelationsList, type RelationsDisplay, type RelationsForces } from './relations-settings';
 import { installGraphKeyboard } from './graph-keyboard';
 import { filterRelations } from './relations-filter';
 import { propertyLinksInScope } from './property-relations';
 import { applyRelationsGroups, readRelationsGroups, type RelationsGroup } from './relations-groups';
-import { createRelationsOptions, updateRelationsOptionsDefault, wrapRelationsList } from './relations-options';
+import { createRelationsOptions, updateRelationsOptionsDefault, wrapRelationsList, setRelationsListVisible } from './relations-options';
 import { addTagNodes, tagFromNodeId } from './relations-tags';
 import { relationsAtTime } from './relations-timeline';
 import { localRelations } from './relations-local';
@@ -27,6 +27,7 @@ export interface RelationsViewState extends Record<string, unknown> {
 	showUnresolved: boolean;
 	showAttachments: boolean;
 	showTags: boolean;
+	showList: boolean;
 	colourBy: RelationsColourBy;
 	sizeBy: SizeBy;
 	/** Factor applied to every node radius. */
@@ -53,7 +54,7 @@ const isSize = (value: unknown): value is SizeBy => typeof value === 'string' &&
 const NEIGHBOUR_COUNTS = [1, 3, 5, 10, 15] as const;
 const SUGGESTION_COUNTS = [10, 25, 50, 100, 200] as const;
 const DEFAULT_STATE: RelationsViewState = {
-	local: false, depth: 1, localIncoming: true, localOutgoing: true, localNeighbors: false, showUnresolved: false, showAttachments: false, showTags: false, colourBy: 'cluster', sizeBy: 'degree', nodeScale: DEFAULT_NODE_SCALE,
+	local: false, depth: 1, localIncoming: true, localOutgoing: true, localNeighbors: false, showUnresolved: false, showAttachments: false, showTags: false, showList: true, colourBy: 'cluster', sizeBy: 'degree', nodeScale: DEFAULT_NODE_SCALE,
 	layers: [...LINK_LAYERS], forces: { ...DEFAULT_RELATIONS_FORCES },
 	semanticNeighbours: false, suggestedLinks: false, neighbourCount: 3, suggestionCount: 50,
 	query: '', hideOrphans: false, customGroups: [], propertyName: '', display: readRelationsDisplay(undefined), layout: 'force',
@@ -145,8 +146,9 @@ export class RelationsLeafView extends ItemView {
 	override async setState(state: unknown, result: ViewStateResult): Promise<void> {
 		const previousState = this.state;
 		if (isState(state)) {
+			const local = typeof state.local === 'boolean' ? state.local : this.state.local;
 			this.state = {
-				local: typeof state.local === 'boolean' ? state.local : this.state.local,
+				local,
 				depth: typeof state.depth === 'number' && Number.isFinite(state.depth) ? Math.min(5, Math.max(1, Math.round(state.depth))) : this.state.depth,
 				localIncoming: typeof state.localIncoming === 'boolean' ? state.localIncoming : this.state.localIncoming,
 				localOutgoing: typeof state.localOutgoing === 'boolean' ? state.localOutgoing : this.state.localOutgoing,
@@ -154,6 +156,7 @@ export class RelationsLeafView extends ItemView {
 				showUnresolved: typeof state.showUnresolved === 'boolean' ? state.showUnresolved : this.state.showUnresolved,
 				showAttachments: typeof state.showAttachments === 'boolean' ? state.showAttachments : this.state.showAttachments,
 				showTags: typeof state.showTags === 'boolean' ? state.showTags : this.state.showTags,
+				showList: state.showList === undefined && local === this.state.local ? this.state.showList : readShowRelationsList(state.showList, local),
 				colourBy: isColour(state.colourBy) ? state.colourBy : typeof state.colourByCluster === 'boolean' ? (state.colourByCluster ? 'cluster' : 'theme') : this.state.colourBy,
 				sizeBy: isSize(state.sizeBy) ? state.sizeBy : this.state.sizeBy,
 				nodeScale: state.nodeScale === undefined ? this.state.nodeScale : readNodeScale(state.nodeScale),
@@ -316,7 +319,7 @@ export class RelationsLeafView extends ItemView {
 		const resetAll = bar.createEl('button', { text: t('relations.resetSettings') });
 		resetAll.addEventListener('click', () => {
 			this.stopTimeline(false);
-			this.state = { ...DEFAULT_STATE, local: this.state.local, layers: [...LINK_LAYERS], forces: { ...DEFAULT_RELATIONS_FORCES }, display: readRelationsDisplay(undefined), customGroups: [] };
+			this.state = { ...DEFAULT_STATE, local: this.state.local, showList: readShowRelationsList(undefined, this.state.local), layers: [...LINK_LAYERS], forces: { ...DEFAULT_RELATIONS_FORCES }, display: readRelationsDisplay(undefined), customGroups: [] };
 			this.app.workspace.requestSaveLayout();
 			this.renderToolbar();
 			void this.mountGraph();
@@ -393,6 +396,11 @@ export class RelationsLeafView extends ItemView {
 			label.appendText(t(`relations.${key}`));
 			input.addEventListener('change', () => void this.updateState({ display: { ...this.state.display, [key]: input.checked } }));
 		}
+		const listLabel = display.createEl('label', { cls: 'semantic-atlas-toggle' });
+		const showList = listLabel.createEl('input', { type: 'checkbox' });
+		showList.checked = this.state.showList;
+		listLabel.appendText(t('relations.showList'));
+		showList.addEventListener('change', () => void this.updateState({ showList: showList.checked }));
 		const widthLabel = display.createEl('label', { cls: 'semantic-atlas-depth' });
 		widthLabel.appendText(t('relations.linkWidth'));
 		const width = widthLabel.createEl('input', { type: 'range', attr: { min: '0.25', max: '4', step: '0.25' } });
@@ -587,8 +595,13 @@ export class RelationsLeafView extends ItemView {
 		const remount = (change.showUnresolved !== undefined && change.showUnresolved !== this.state.showUnresolved)
 			|| (change.showAttachments !== undefined && change.showAttachments !== this.state.showAttachments)
 			|| change.layers !== undefined || change.forces !== undefined;
-		this.state = { ...this.state, ...change };
-		if (change.local !== undefined && this.listOptions) this.listOptions.open = !change.local;
+		const showList = change.showList ?? (change.local === undefined ? this.state.showList : readShowRelationsList(undefined, change.local));
+		this.state = { ...this.state, ...change, showList };
+		if ((change.local !== undefined || change.showList !== undefined) && this.listOptions) {
+			setRelationsListVisible(this.listOptions, showList, showList);
+			this.listOpen = showList;
+			this.graph?.notifyResize();
+		}
 		this.renderToolbar();
 		// Persist the state in the workspace layout.
 		this.app.workspace.requestSaveLayout();
@@ -650,6 +663,7 @@ export class RelationsLeafView extends ItemView {
 				if (this.listOptions) this.listOpen = this.listOptions.open;
 				this.graph?.notifyResize();
 			});
+			if (this.listOptions) setRelationsListVisible(this.listOptions, this.state.showList);
 			const canvas = host.querySelector<HTMLCanvasElement>('.sa-relations-canvas');
 			if (!canvas) throw new Error('Link graph canvas not found');
 			this.refresh(false);

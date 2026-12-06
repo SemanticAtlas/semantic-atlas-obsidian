@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Group related-note options under a gear and allow individual or bulk collapsing of result details.
+- Identify semantic similarity and explicit incoming and outgoing links on related notes, and optionally show the beginning of each note.
+- Allow the link graph's accessible table to be shown or hidden from its display options.
+
+### Changed
+
+- Hide the full-note content control in related notes and the local link graph's table by default; each can be enabled in its view options.
+- Place the similarity gauge next to each related-note title, with its numeric value below the gauge.
+
 ## [0.6.0] - 2026-12-06
 
 ### Added

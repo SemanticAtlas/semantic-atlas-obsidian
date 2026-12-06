@@ -80,11 +80,16 @@ Hover over a note result while holding Ctrl (Command on macOS) to open the Obsid
 
 In **Related notes**:
 
+- use the gear for the linked-note filter, result filters and the optional full-note control. The control is hidden by default; enabling it offers **Show note content** for each result;
+- each result shows semantic similarity and, where applicable, icons for incoming and outgoing explicit links. Both directions can be present at once; a semantic match does not assert an explicit link;
+- the similarity gauge is beside the title, with its numeric value below it; long titles are shortened visually and remain available on hover;
+- **Show the beginning of each note** is separately available from the gear and is off by default. It reads a short Markdown excerpt locally, excluding complete YAML frontmatter; it is distinct from the semantically matching passage and from the full-note control;
+- use **Collapse all results** or **Expand all results**, or the chevron beside a result, to hide or show result details without removing the result. When the full-note control is enabled, the bulk actions also close or open those disclosures; opening them reads the notes locally;
 - drag a title into the editor to insert a link, in your link format;
 - **Hide notes already linked** leaves out the notes linked from or to the active note;
 - **Filters** restricts paths and frontmatter properties before ranking. Enter one path fragment per line: an included path needs one match and any excluded path is rejected. Enter properties as `name` or `name: value`, one per line: all included properties must match and any excluded property rejects the note. Matching ignores case; values match exactly, including an element of a list. A property without a value tests its presence. Property filtering relies on the Obsidian metadata cache. These filters also apply to pinned notes and copied results, and are saved in the workspace layout;
 - pin a result to keep it at the top, or hide it; **Show hidden** restores hidden results for the current note. These choices belong to the pair of notes and are saved in the plugin settings. Pinned results stay visible even when the linked-note filter is enabled;
-- expand **Show note content** to read the full Markdown source without opening it;
+- when enabled in the gear, expand **Show note content** to read the full Markdown source without opening it;
 - the copy button copies the list as links;
 - the pause button stops following the active note.
 
@@ -222,4 +227,4 @@ The plugin writes and reads these files with its own small TypeScript implementa
 The optional [desktop MCP companion](https://github.com/SemanticAtlas/semantic-atlas-obsidian-mcp) discovers the `semantic-atlas:read-api-v1:discover` in-process event. The provider returns version 1 status and search/related-note paths and scores, and refuses semantic queries while indexing is active. The companion provides its own access controls and review workflow. It requires a Semantic Atlas build containing this contract; see its documentation for compatibility and setup.
 
 
-The link graph places its settings and colour legend behind a gear over the graph. The panel starts closed; the accessible link table is in a separate expandable section, also closed by default locally. Zoom, fit and expand controls remain on the graph.
+The link graph places its settings and colour legend behind a gear over the graph. The panel starts closed. The accessible link table is hidden by default in a local graph; enable **Show links between notes** under **Display** to show it. Global graphs show it by default. Zoom, fit and expand controls remain on the graph.

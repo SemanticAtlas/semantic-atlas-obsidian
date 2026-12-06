@@ -31,6 +31,9 @@ export function readRelationsForces(value: unknown): RelationsForces {
 
 /** Factor applied to every node radius of the link graph (setting of each graph view). */
 export const DEFAULT_NODE_SCALE = 1;
+
+/** Global graphs retain their table; local graphs start without it. */
+export const readShowRelationsList = (value: unknown, local: boolean): boolean => typeof value === 'boolean' ? value : !local;
 export const NODE_SCALE_LIMITS = Object.freeze({ min: 0.25, max: 4, step: 0.25 });
 
 export function readNodeScale(value: unknown): number {
