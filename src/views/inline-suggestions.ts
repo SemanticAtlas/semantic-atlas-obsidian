@@ -1,3 +1,4 @@
+import { passageSubpathForFile } from './passage-link-obsidian';
 import { EditorSuggest, TFile, type Editor, type EditorPosition, type EditorSuggestContext, type EditorSuggestTriggerInfo } from 'obsidian';
 import type SemanticAtlasPlugin from '../main';
 import type { NoteHit } from '../indexing/query-types';
@@ -68,7 +69,7 @@ export class InlineSuggestions extends EditorSuggest<NoteHit> {
 		if (!context || !(file instanceof TFile)) return;
 		const expected = this.plugin.settings.inlineSuggestions.trigger + context.query;
 		if (context.editor.getRange(context.start, context.end) !== expected) return;
-		const link = this.app.fileManager.generateMarkdownLink(file, context.file.path);
+		const link = this.app.fileManager.generateMarkdownLink(file, context.file.path, passageSubpathForFile(this.app, file, hit.passage?.headings));
 		context.editor.replaceRange(link, context.start, context.end);
 	}
 }

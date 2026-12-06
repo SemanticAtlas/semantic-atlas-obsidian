@@ -1,12 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
-import { hoverLinkText, triggerNoteHover } from '../src/views/hover-preview';
+import { bindNoteHover, hoverLinkText, triggerNoteHover } from '../src/views/hover-preview';
 
 describe('note hover previews', () => {
-	it('uses a unique passage heading and falls back for missing or ambiguous headings', () => {
-		expect(hoverLinkText('A.md', undefined, [])).toBe('A.md');
-		expect(hoverLinkText('A.md', ['Section'], ['Section'])).toBe('A.md#Section');
-		expect(hoverLinkText('A.md', ['Section'], ['Section', 'Section'])).toBe('A.md');
-		expect(hoverLinkText(null, ['Section'], ['Section'])).toBeNull();
+	it('handles a section and a deleted note', () => {
+		expect(hoverLinkText('A.md', '')).toBe('A.md');
+		expect(hoverLinkText('A.md', '#Section')).toBe('A.md#Section');
+		expect(hoverLinkText(null, '#Section')).toBeNull();
+	});
+	it('triggers the hover event from a rendered note result', () => {
+		const trigger = vi.fn();
+		const listeners: Record<string, (event: MouseEvent) => void> = {};
+		const targetEl = { addEventListener: (name: string, callback: (event: MouseEvent) => void) => { listeners[name] = callback; } } as unknown as HTMLElement;
+		const app = { vault: { getFileByPath: () => ({ path: 'target.md' }) }, workspace: { trigger, getActiveFile: () => ({ path: 'source.md' }) } };
+		bindNoteHover(app as never, targetEl, 'target.md');
+		const event = {} as MouseEvent;
+		listeners.mouseover!(event);
+		expect(trigger).toHaveBeenCalledWith('hover-link', expect.objectContaining({ event, source: 'semantic-atlas', targetEl, linktext: 'target.md', sourcePath: 'source.md', hoverParent: { hoverPopover: null } }));
 	});
 	it('emits the Obsidian hover event with its complete context', () => {
 		const trigger = vi.fn();

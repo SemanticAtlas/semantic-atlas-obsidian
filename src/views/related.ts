@@ -1,3 +1,4 @@
+import { passageSubpathForFile } from './passage-link-obsidian';
 import { bindNoteHover } from './hover-preview';
 import { ItemView, Notice, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import type SemanticAtlasPlugin from '../main';
@@ -284,10 +285,11 @@ export class RelatedNotesView extends ItemView {
 
 	private async copyLinks(): Promise<void> {
 		if (!this.current) return;
-		const links = this.hits()
-			.map((hit) => this.app.vault.getFileByPath(hit.id))
-			.filter((f): f is TFile => f instanceof TFile)
-			.map((f) => `- ${this.app.fileManager.generateMarkdownLink(f, this.current ?? '')}`);
+		const links = this.hits().flatMap((hit) => {
+			const file = this.app.vault.getFileByPath(hit.id);
+			if (!(file instanceof TFile)) return [];
+			return [`- ${this.app.fileManager.generateMarkdownLink(file, this.current ?? '', passageSubpathForFile(this.app, file, hit.passage?.headings))}`];
+		});
 		await navigator.clipboard.writeText(links.join('\n'));
 		new Notice(this.plugin.t('related.copied', { count: links.length }));
 	}
@@ -334,7 +336,7 @@ export class RelatedNotesView extends ItemView {
 				void this.app.workspace.getLeaf(e.ctrlKey || e.metaKey ? 'tab' : false).openFile(file);
 			});
 			title.addEventListener('dragstart', (e) => {
-				e.dataTransfer?.setData('text/plain', this.app.fileManager.generateMarkdownLink(file, source));
+				e.dataTransfer?.setData('text/plain', this.app.fileManager.generateMarkdownLink(file, source, passageSubpathForFile(this.app, file, hit.passage?.headings)));
 			});
 			if (!this.textSource) {
 				const isPinned = this.plugin.settings.relatedPreferences.some((entry) => entry.source === source && entry.target === hit.id && entry.kind === 'pinned');

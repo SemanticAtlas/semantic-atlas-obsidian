@@ -127,6 +127,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Link passage results to their unambiguous, resolvable heading in copied, dragged and inserted links.
+
 - The README links to the plugin's thread on the Obsidian forum.
 
 ## [0.3.2] - 2026-12-05
@@ -870,7 +872,7 @@ The vectors are exactly the same with any thread count. In the test above, Qwen3
 
 The statistics view reads all Markdown notes locally and can be refreshed on demand. It reports file sizes, approximate word and character counts, mean and median note length, empty notes, distributions by length, folder, filesystem creation and modification year, and metadata-cache coverage. It also summarises tags, properties and value types, headings, links and tasks. Words and characters use cleaned Markdown; frontmatter is excluded when its cache is available. Bytes include the whole file. Metadata figures cover only notes with a cache and may be incomplete while Obsidian is loading it. Failed reads are reported; this is a snapshot, not an automatically updated dashboard.
 
-Hover over a note result while holding Ctrl (Command on macOS) to open the Obsidian page preview. The Page preview settings control whether the modifier is required. Passage results use an unambiguous heading when available. Graph node hover callbacks do not expose the mouse event or target needed for the native preview; use their note lists instead.
+Hover over a note result while holding Ctrl (Command on macOS) to open the Obsidian page preview. The Page preview settings control whether the modifier is required. Passage results use an unambiguous heading when Obsidian can resolve it. Graph node hover callbacks do not expose the mouse event or target needed for the native preview; use their note lists instead.
 
 In **Related notes**:
 
@@ -887,6 +889,8 @@ To start from a passage, select text in an editor and run **Find notes related t
 In an indexed note, type `;;` to open inline suggestions, or configure a one-to-three-character trigger and result limit in the plugin settings. The trigger is ignored in frontmatter, code and existing links. With no query, the list ranks notes by proximity to the active note and excludes existing links. Typing filters those neighbours by title or alias and adds candidates related to the current paragraph; a shared index without a local model uses word search instead. Press Enter to replace the trigger and query with a link, or Escape to dismiss. Paragraph embedding is local and is delayed until typing pauses. The explicit insertion command remains available.
 
 In an indexed note, **Insert a related-note link** offers up to 30 semantically close notes that are not already linked in either direction. Filter the list by path and choose one to insert its link at the cursor. This is an explicit command, not automatic inline completion; if text is selected, the link is inserted after it rather than replacing it.
+
+Links inserted, dragged or copied from passage results point to their heading when it is unique and Obsidian can resolve it. Otherwise they point to the note. No block identifier is added to the target note.
 
 In **Semantic search**, results update as you type. Choose **Notes** for hybrid semantic and keyword ranking or **Passages** for individual passages ranked by semantic similarity; several passages may come from one note. Choose up to 20, 50 or 100 results. Passage search requires the local model and passage vectors: shared snapshots contain note vectors only. Expand a result to inspect its matching passage, click its title to open the note, or drag the title into the editor as a link. Press Enter to add a query to the history; the previous and next buttons navigate it and preserve an unfinished query. The query, mode, limit and up to 30 remembered searches are saved in the Obsidian workspace layout. The existing **Search by meaning** command remains available as a quick search.
 

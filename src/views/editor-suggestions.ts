@@ -1,3 +1,4 @@
+import { passageSubpathForFile } from './passage-link-obsidian';
 import { bindNoteHover } from './hover-preview';
 import { MarkdownView, Notice, SuggestModal, TFile, type Editor } from 'obsidian';
 import type SemanticAtlasPlugin from '../main';
@@ -40,7 +41,7 @@ export class EditorSuggestions extends SuggestModal<NoteHit> {
 			return;
 		}
 		try {
-			const link = this.app.fileManager.generateMarkdownLink(file, this.source.path);
+			const link = this.app.fileManager.generateMarkdownLink(file, this.source.path, passageSubpathForFile(this.app, file, hit.passage?.headings));
 			if (!insertRelatedLink(this.editor, this.source, view, link)) new Notice(this.plugin.t('editorSuggestions.changed'));
 		} catch (error) {
 			this.plugin.log.error('insert related link', error);

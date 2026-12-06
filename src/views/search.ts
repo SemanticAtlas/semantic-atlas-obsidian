@@ -1,3 +1,4 @@
+import { passageSubpathForFile } from './passage-link-obsidian';
 import { bindNoteHover } from './hover-preview';
 import { ItemView, Notice, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import type SemanticAtlasPlugin from '../main';
@@ -306,7 +307,7 @@ export class SemanticSearchView extends ItemView {
 				});
 				title.addEventListener('dragstart', (event) => {
 					const source = this.app.workspace.getActiveFile()?.path ?? '';
-					event.dataTransfer?.setData('text/plain', this.app.fileManager.generateMarkdownLink(file, source));
+					event.dataTransfer?.setData('text/plain', this.app.fileManager.generateMarkdownLink(file, source, passageSubpathForFile(this.app, file, hit.passage?.headings)));
 				});
 				if (hit.passage) {
 					const passage = hit.passage;
@@ -340,9 +341,7 @@ export class SemanticSearchView extends ItemView {
 			const entries: string[] = [];
 			for (const { hit, file } of selected) {
 				if (this.app.vault.getFileByPath(file.path) !== file) throw new Error(`Note no longer available: ${file.path}`);
-				const heading = hit.passage?.headings.at(-1);
-				const headings = this.app.metadataCache.getFileCache(file)?.headings ?? [];
-				const subpath = heading && headings.filter((entry) => entry.heading === heading).length === 1 ? `#${heading}` : '';
+				const subpath = passageSubpathForFile(this.app, file, hit.passage?.headings);
 				const link = this.app.fileManager.generateMarkdownLink(file, source, subpath);
 				if (!includeSources) {
 					entries.push(`- ${link}`);
