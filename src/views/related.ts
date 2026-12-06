@@ -1,3 +1,4 @@
+import { bindNoteHover } from './hover-preview';
 import { ItemView, Notice, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import type SemanticAtlasPlugin from '../main';
 import type { IndexState, NoteHit } from '../indexing/service';
@@ -325,6 +326,7 @@ export class RelatedNotesView extends ItemView {
 			const item = list.createEl('li', { cls: 'semantic-atlas-related-item' });
 			const row = item.createDiv({ cls: 'semantic-atlas-related-row' });
 			const title = row.createEl('a', { cls: 'internal-link semantic-atlas-related-title', text: file.basename, href: '#' });
+			bindNoteHover(this.app, title, file.path, hit.passage?.headings);
 			title.draggable = true;
 			title.setAttribute('data-href', file.path);
 			title.addEventListener('click', (e) => {

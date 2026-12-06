@@ -1,3 +1,4 @@
+import { bindNoteHover } from './hover-preview';
 import { Notice, SuggestModal, TFile, type App } from 'obsidian';
 import type { IndexingService, NoteHit } from '../indexing/service';
 import type { Translate } from '../i18n';
@@ -41,6 +42,7 @@ export class SemanticSearchModal extends SuggestModal<Suggestion> {
 	}
 
 	renderSuggestion(s: Suggestion, el: HTMLElement): void {
+		bindNoteHover(this.app, el, s.id, s.passage?.headings);
 		el.addClass('semantic-atlas-suggestion');
 		el.createDiv({ cls: 'semantic-atlas-suggestion-title', text: s.title });
 		if (s.passage && s.passage.headings.length > 0) el.createDiv({ cls: 'semantic-atlas-suggestion-path', text: s.passage.headings.join(' › ') });

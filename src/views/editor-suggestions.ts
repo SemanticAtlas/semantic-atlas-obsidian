@@ -1,3 +1,4 @@
+import { bindNoteHover } from './hover-preview';
 import { MarkdownView, Notice, SuggestModal, TFile, type Editor } from 'obsidian';
 import type SemanticAtlasPlugin from '../main';
 import type { NoteHit } from '../indexing/service';
@@ -26,6 +27,7 @@ export class EditorSuggestions extends SuggestModal<NoteHit> {
 	renderSuggestion(hit: NoteHit, el: HTMLElement): void {
 		const file = this.app.vault.getFileByPath(hit.id);
 		if (!(file instanceof TFile)) return;
+		bindNoteHover(this.app, el, file.path, hit.passage?.headings);
 		el.createDiv({ text: file.basename });
 		el.createDiv({ cls: 'semantic-atlas-message', text: `${file.path} · ${hit.score.toFixed(2)}` });
 	}

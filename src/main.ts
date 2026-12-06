@@ -53,6 +53,7 @@ export default class SemanticAtlasPlugin extends Plugin {
 
 	override async onload(): Promise<void> {
 		this.t = createTranslator(pickLocale(getLanguage()));
+		this.registerHoverLinkSource('semantic-atlas', { display: 'Semantic Atlas', defaultMod: true });
 		await this.loadSettings();
 		this.settingsTab = new SemanticAtlasSettingTab(this.app, this);
 		this.addSettingTab(this.settingsTab);

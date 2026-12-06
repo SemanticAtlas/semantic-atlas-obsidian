@@ -184,6 +184,8 @@ Documentation only: the same plugin as 0.3.0, with the README of the community d
 
 ### Added
 
+- Show Obsidian page previews on hover over note results and lists, including unambiguous passage headings.
+
 - Shared analysis: with index sharing on, the computer also shares its landscape analysis (`analysis.safetensors`, at most every ten minutes). A phone or tablet reading the snapshot uses it when it matches the notes it has read, instead of computing the analysis again (close to a minute on a large vault); otherwise it computes it once and keeps it for the next starts.
 - Two-finger pinch to zoom and move in the map (2D and 3D), the explorer and the link graphs, from Semantic Atlas core 0.25.0.
 
@@ -863,6 +865,8 @@ The vectors are exactly the same with any thread count. In the test above, Qwen3
 ### Vault statistics
 
 The statistics view reads all Markdown notes locally and can be refreshed on demand. It reports file sizes, approximate word and character counts, mean and median note length, empty notes, distributions by length, folder, filesystem creation and modification year, and metadata-cache coverage. It also summarises tags, properties and value types, headings, links and tasks. Words and characters use cleaned Markdown; frontmatter is excluded when its cache is available. Bytes include the whole file. Metadata figures cover only notes with a cache and may be incomplete while Obsidian is loading it. Failed reads are reported; this is a snapshot, not an automatically updated dashboard.
+
+Hover over a note result while holding Ctrl (Command on macOS) to open the Obsidian page preview. The Page preview settings control whether the modifier is required. Passage results use an unambiguous heading when available. Graph node hover callbacks do not expose the mouse event or target needed for the native preview; use their note lists instead.
 
 In **Related notes**:
 

@@ -1,3 +1,4 @@
+import { bindNoteHover } from './hover-preview';
 /**
  * The landscape: the vault seen by meaning. Five tabs (map, clusters, over time, axes, structure) and the
  * "Quality of the analysis" panel. Everything comes from the last analysis; nothing here writes
@@ -163,6 +164,7 @@ export class LandscapeView extends ItemView {
 	private noteLink(parent: HTMLElement, id: string, text?: string): HTMLElement {
 		const label = text ?? this.app.vault.getFileByPath(id)?.basename ?? id;
 		const a = parent.createEl('a', { cls: 'internal-link', text: label, href: '#' });
+		bindNoteHover(this.app, a, id);
 		a.addEventListener('click', (event) => {
 			event.preventDefault();
 			this.openNote(id, event.ctrlKey || event.metaKey);

@@ -1,3 +1,4 @@
+import { bindNoteHover } from './hover-preview';
 import { FuzzySuggestModal, Modal, Notice, Setting, TFile, type App } from 'obsidian';
 import type SemanticAtlasPlugin from '../main';
 import { dailyNotes, randomItem, semanticBridge } from '../discovery/algorithms';
@@ -175,6 +176,7 @@ export class DiscoveryModal extends Modal {
 
 	private noteLink(el: HTMLElement, path: string): void {
 		const link = el.createEl('a', { text: path, href: '#', cls: 'internal-link' });
+		bindNoteHover(this.app, link, path);
 		link.addEventListener('click', (event) => {
 			event.preventDefault();
 			const file = this.app.vault.getFileByPath(path);

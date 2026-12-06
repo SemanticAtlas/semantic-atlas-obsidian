@@ -1,3 +1,4 @@
+import { bindNoteHover } from './hover-preview';
 /**
  * The explorer: every analysed note placed by meaning, coloured and sized by a chosen variable,
  * with the explicit links, suggested links (with their reasons and the three actions), a drift
@@ -558,6 +559,7 @@ export class ExplorerController extends Component {
 
 	private noteLink(parent: HTMLElement, id: string): HTMLElement {
 		const a = parent.createEl('a', { cls: 'internal-link', text: this.label(id), href: '#' });
+		bindNoteHover(this.app, a, id);
 		a.addEventListener('click', (event) => {
 			event.preventDefault();
 			if (event.ctrlKey || event.metaKey) this.openNote(id);

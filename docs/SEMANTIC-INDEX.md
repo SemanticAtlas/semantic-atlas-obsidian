@@ -76,6 +76,8 @@ The vectors are exactly the same with any thread count. In the test above, Qwen3
 
 The statistics view reads all Markdown notes locally and can be refreshed on demand. It reports file sizes, approximate word and character counts, mean and median note length, empty notes, distributions by length, folder, filesystem creation and modification year, and metadata-cache coverage. It also summarises tags, properties and value types, headings, links and tasks. Words and characters use cleaned Markdown; frontmatter is excluded when its cache is available. Bytes include the whole file. Metadata figures cover only notes with a cache and may be incomplete while Obsidian is loading it. Failed reads are reported; this is a snapshot, not an automatically updated dashboard.
 
+Hover over a note result while holding Ctrl (Command on macOS) to open the Obsidian page preview. The Page preview settings control whether the modifier is required. Passage results use an unambiguous heading when available. Graph node hover callbacks do not expose the mouse event or target needed for the native preview; use their note lists instead.
+
 In **Related notes**:
 
 - drag a title into the editor to insert a link, in your link format;
