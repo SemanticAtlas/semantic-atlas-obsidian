@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-06
+
+### Added
+
+- Choose whether the related-note similarity gauge appears left, right, above or below the title; it defaults to the left.
+
 ## [0.7.0] - 2026-12-06
 
 ### Added

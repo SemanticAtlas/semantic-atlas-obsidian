@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderRelatedScore } from '../src/views/related-score';
+import { readRelatedScorePosition, renderRelatedScore } from '../src/views/related-score';
 
 class Element {
 	children: Element[] = [];
@@ -15,6 +15,10 @@ class Element {
 }
 
 describe('related note score', () => {
+	it('accepts each saved gauge position and defaults invalid or missing values to left', () => {
+		for (const position of ['left', 'right', 'above', 'below'] as const) expect(readRelatedScorePosition(position)).toBe(position);
+		for (const invalid of [undefined, null, '', 'center', 1]) expect(readRelatedScorePosition(invalid)).toBe('left');
+	});
 	it('adds the accessible gauge and numeric value to the supplied title row', () => {
 		const row = new Element();
 		renderRelatedScore(row as unknown as HTMLElement, 0.73);

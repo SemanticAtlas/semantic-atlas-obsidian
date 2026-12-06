@@ -8,7 +8,7 @@ import { IndexProgress } from './index-progress';
 import { compileRelatedFilters, matchesRelatedFilters, type RelatedFilters } from '../indexing/related-filters';
 import { RelatedDisclosure, readRelatedVisibility } from './related-disclosure';
 import { relatedBeginning, relatedLinkKinds } from './related-context';
-import { renderRelatedScore } from './related-score';
+import { readRelatedScorePosition, renderRelatedScore, type RelatedScorePosition } from './related-score';
 
 export const VIEW_TYPE_RELATED = 'semantic-atlas-related';
 
@@ -17,6 +17,7 @@ interface RelatedState extends Record<string, unknown> {
 	filters: RelatedFilters;
 	showNoteContent: boolean;
 	showBeginning: boolean;
+	scorePosition: RelatedScorePosition;
 }
 
 const RESULTS = 15;
@@ -24,7 +25,7 @@ const EMPTY_FILTERS: RelatedFilters = { includePaths: '', excludePaths: '', incl
 
 /** Notes closest by meaning to the active note, with the passage that makes them close. */
 export class RelatedNotesView extends ItemView {
-	private state: RelatedState = { hideLinked: false, filters: { ...EMPTY_FILTERS }, showNoteContent: false, showBeginning: false };
+	private state: RelatedState = { hideLinked: false, filters: { ...EMPTY_FILTERS }, showNoteContent: false, showBeginning: false, scorePosition: 'left' };
 	private readonly disclosure = new RelatedDisclosure();
 	private readonly fullContentDisclosure = new RelatedDisclosure(false);
 	private optionsOpen = false;
@@ -69,6 +70,7 @@ export class RelatedNotesView extends ItemView {
 				hideLinked: typeof saved.hideLinked === 'boolean' ? saved.hideLinked : this.state.hideLinked,
 				showNoteContent: saved.showNoteContent === undefined ? this.state.showNoteContent : readRelatedVisibility(saved.showNoteContent),
 				showBeginning: saved.showBeginning === undefined ? this.state.showBeginning : readRelatedVisibility(saved.showBeginning),
+				scorePosition: readRelatedScorePosition(saved.scorePosition),
 				filters: Object.fromEntries(Object.keys(EMPTY_FILTERS).map((key) => {
 					const value = saved.filters && typeof saved.filters === 'object' ? saved.filters[key as keyof RelatedFilters] : '';
 					return [key, typeof value === 'string' ? value.slice(0, 4000) : ''];
@@ -218,6 +220,18 @@ export class RelatedNotesView extends ItemView {
 		beginningLabel.appendText(t('related.showBeginning'));
 		beginning.addEventListener('change', () => {
 			this.state = { ...this.state, showBeginning: beginning.checked };
+			this.app.workspace.requestSaveLayout();
+			void this.render();
+		});
+		const scoreLabel = panel.createEl('label', { cls: 'semantic-atlas-related-score-setting' });
+		scoreLabel.createSpan({ text: t('related.scorePosition') });
+		const scorePosition = scoreLabel.createEl('select', { attr: { 'aria-label': t('related.scorePosition') } });
+		for (const position of ['left', 'right', 'above', 'below'] as const) {
+			scorePosition.createEl('option', { value: position, text: t(`related.scorePosition.${position}`) });
+		}
+		scorePosition.value = this.state.scorePosition;
+		scorePosition.addEventListener('change', () => {
+			this.state = { ...this.state, scorePosition: readRelatedScorePosition(scorePosition.value) };
 			this.app.workspace.requestSaveLayout();
 			void this.render();
 		});
@@ -398,7 +412,9 @@ export class RelatedNotesView extends ItemView {
 			const row = item.createDiv({ cls: 'semantic-atlas-related-row' });
 			const toggle = row.createEl('button', { cls: 'clickable-icon', attr: { 'data-related-toggle': '' } });
 			toggle.addEventListener('click', () => { this.disclosure.toggle(hit.id); this.updateDisclosure(); });
-			const title = row.createEl('a', { cls: 'internal-link semantic-atlas-related-title', text: file.basename, href: '#' });
+			const titleAndScore = row.createDiv({ cls: 'semantic-atlas-related-title-score' });
+			titleAndScore.dataset.scorePosition = this.state.scorePosition;
+			const title = titleAndScore.createEl('a', { cls: 'internal-link semantic-atlas-related-title', text: file.basename, href: '#' });
 			title.setAttribute('title', file.basename);
 			bindNoteHover(this.app, title, file.path, hit.passage?.headings);
 			title.draggable = true;
@@ -410,7 +426,7 @@ export class RelatedNotesView extends ItemView {
 			title.addEventListener('dragstart', (e) => {
 				e.dataTransfer?.setData('text/plain', this.app.fileManager.generateMarkdownLink(file, source, passageSubpathForFile(this.app, file, hit.passage?.headings)));
 			});
-			renderRelatedScore(row, hit.score);
+			renderRelatedScore(titleAndScore, hit.score);
 			const kinds = row.createSpan({ cls: 'semantic-atlas-related-kinds', attr: { role: 'group', 'aria-label': t('related.linkKinds') } });
 			for (const kind of relatedLinkKinds(this.app.metadataCache.resolvedLinks, source, hit.id)) {
 				const label = t(`related.link.${kind}`);

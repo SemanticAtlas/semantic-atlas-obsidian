@@ -356,6 +356,7 @@
 	padding: var(--size-4-3);
 }
 .semantic-atlas-related-options-panel > label { display: flex; }
+.semantic-atlas-related-score-setting { align-items: center; justify-content: space-between; gap: var(--size-4-2); }
 .semantic-atlas-related-result[hidden] { display: none; }
 
 .semantic-atlas-search {
@@ -407,9 +408,22 @@
 	gap: var(--size-4-1);
 }
 
-.semantic-atlas-related-row .semantic-atlas-related-title {
+.semantic-atlas-related-title-score {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-1);
 	flex: 1;
 	min-width: 0;
+}
+
+.semantic-atlas-related-title-score[data-score-position="left"] .semantic-atlas-related-meta,
+.semantic-atlas-related-title-score[data-score-position="above"] .semantic-atlas-related-meta { order: -1; }
+.semantic-atlas-related-title-score[data-score-position="above"],
+.semantic-atlas-related-title-score[data-score-position="below"] { flex-direction: column; align-items: flex-start; }
+
+.semantic-atlas-related-row .semantic-atlas-related-title {
+	min-width: 0;
+	max-width: 100%;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;

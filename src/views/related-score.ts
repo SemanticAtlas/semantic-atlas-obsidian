@@ -8,3 +8,10 @@ export function renderRelatedScore(row: HTMLElement, score: number): void {
 	bar.setAttribute('aria-label', score.toFixed(2));
 	meta.createSpan({ text: score.toFixed(2) });
 }
+
+export type RelatedScorePosition = 'left' | 'right' | 'above' | 'below';
+
+/** Restore old or malformed workspace layouts with the default position. */
+export function readRelatedScorePosition(value: unknown): RelatedScorePosition {
+	return value === 'right' || value === 'above' || value === 'below' ? value : 'left';
+}

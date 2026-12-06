@@ -125,6 +125,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-06
+
+### Added
+
+- Choose whether the related-note similarity gauge appears left, right, above or below the title; it defaults to the left.
+
 ## [0.7.0] - 2026-12-06
 
 ### Added
@@ -922,7 +928,7 @@ In **Related notes**:
 
 - use the gear for the linked-note filter, result filters and the optional full-note control. The control is hidden by default; enabling it offers **Show note content** for each result;
 - each result shows semantic similarity and, where applicable, icons for incoming and outgoing explicit links. Both directions can be present at once; a semantic match does not assert an explicit link;
-- the similarity gauge is beside the title, with its numeric value below it; long titles are shortened visually and remain available on hover;
+- the similarity gauge is to the left of the title by default, with its numeric value below the gauge. Its position can be changed in the gear to the right, above or below the title and is saved in the workspace layout; long titles are shortened visually and remain available on hover;
 - **Show the beginning of each note** is separately available from the gear and is off by default. It reads a short Markdown excerpt locally, excluding complete YAML frontmatter; it is distinct from the semantically matching passage and from the full-note control;
 - use **Collapse all results** or **Expand all results**, or the chevron beside a result, to hide or show result details without removing the result. When the full-note control is enabled, the bulk actions also close or open those disclosures; opening them reads the notes locally;
 - drag a title into the editor to insert a link, in your link format;
