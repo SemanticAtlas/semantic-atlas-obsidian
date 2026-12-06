@@ -1,6 +1,6 @@
 import { ItemView, Notice, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian';
 import { RelationsView, type ClusterInfo, type ExplorerLegend, type LinkLayer, type OpenInfo } from '@semanticatlas/core';
-import { collectRelations, relationOverlays, withSemanticGroups, type CollectedRelations } from '../adapter/collect';
+import { collectRelations, relationOverlays, withSemanticGroups, type CollectedRelations, type PropertyEdge } from '../adapter/collect';
 import { linkResolver, readAttachments, readNotes } from '../adapter/vault';
 import { CATEGORY_BY, NUMBER_BY, SIZE_BY, type SizeBy, type VariableContext } from '../explorer/variables';
 import type SemanticAtlasPlugin from '../main';
@@ -9,6 +9,7 @@ import { fitRelations, zoomRelations } from './relations-navigation';
 import { DEFAULT_NODE_SCALE, DEFAULT_RELATIONS_FORCES, NODE_SCALE_LIMITS, RELATIONS_FORCE_LIMITS, readNodeScale, readRelationsForces, type RelationsForces } from './relations-settings';
 import { installGraphKeyboard } from './graph-keyboard';
 import { filterRelations } from './relations-filter';
+import { propertyLinksInScope } from './property-relations';
 import { applyRelationsGroups, readRelationsGroups, type RelationsGroup } from './relations-groups';
 import { createRelationsOptions, updateRelationsOptionsDefault, wrapRelationsList } from './relations-options';
 
@@ -32,6 +33,8 @@ export interface RelationsViewState extends Record<string, unknown> {
 	query: string;
 	hideOrphans: boolean;
 	customGroups: RelationsGroup[];
+	/** Empty means all properties; other link layers remain visible. */
+	propertyName: string;
 }
 
 const LINK_LAYERS: readonly LinkLayer[] = ['link', 'embed', 'property'];
@@ -44,7 +47,7 @@ const DEFAULT_STATE: RelationsViewState = {
 	local: false, depth: 1, showUnresolved: false, showAttachments: false, colourBy: 'cluster', sizeBy: 'degree', nodeScale: DEFAULT_NODE_SCALE,
 	layers: [...LINK_LAYERS], forces: { ...DEFAULT_RELATIONS_FORCES },
 	semanticNeighbours: false, suggestedLinks: false, neighbourCount: 3, suggestionCount: 50,
-	query: '', hideOrphans: false, customGroups: [],
+	query: '', hideOrphans: false, customGroups: [], propertyName: '',
 };
 const REFRESH_DELAY_MS = 1000;
 
@@ -65,6 +68,11 @@ export class RelationsLeafView extends ItemView {
 	private lastNote: string | null = null;
 	private groupsKey = '';
 	private data: CollectedRelations | null = null;
+	private allEdges: readonly PropertyEdge[] = [];
+	private propertyNames: string[] = [];
+	private propertyList: HTMLDetailsElement | null = null;
+	private propertyListOpen = false;
+	private propertyListLimit = 100;
 	private mountTicket = 0;
 	private forcesOpen = false;
 	private groupsOpen = false;
@@ -139,6 +147,7 @@ export class RelationsLeafView extends ItemView {
 				query: typeof state.query === 'string' ? state.query : this.state.query,
 				hideOrphans: typeof state.hideOrphans === 'boolean' ? state.hideOrphans : this.state.hideOrphans,
 				customGroups: state.customGroups === undefined ? this.state.customGroups : readRelationsGroups(state.customGroups),
+				propertyName: typeof state.propertyName === 'string' ? state.propertyName.slice(0, 512) : this.state.propertyName,
 			};
 		}
 		if (previousState.local !== this.state.local) {
@@ -175,6 +184,7 @@ export class RelationsLeafView extends ItemView {
 		this.renderToolbar();
 
 		this.registerEvent(this.app.metadataCache.on('resolved', () => this.scheduleRefresh()));
+		this.registerEvent(this.app.metadataCache.on('changed', () => this.scheduleRefresh()));
 		this.registerEvent(this.app.vault.on('create', () => this.scheduleRefresh()));
 		this.registerEvent(this.app.vault.on('delete', () => this.scheduleRefresh()));
 		this.registerEvent(this.app.vault.on('rename', () => this.scheduleRefresh()));
@@ -219,6 +229,8 @@ export class RelationsLeafView extends ItemView {
 		this.legend = null;
 		this.navigationEl = null;
 		this.data = null;
+		this.allEdges = [];
+		this.propertyList = null;
 	}
 
 	private setExpanded(expanded: boolean, restoreFocus = true): void {
@@ -350,6 +362,27 @@ export class RelationsLeafView extends ItemView {
 			});
 		}
 
+		const propertyLabel = layers.createEl('label', { cls: 'semantic-atlas-depth' });
+		propertyLabel.appendText(t('relations.propertyFilter'));
+		const propertySelect = propertyLabel.createEl('select', { attr: { 'aria-label': t('relations.propertyFilter') } });
+		propertySelect.createEl('option', { value: '', text: t('relations.propertyAll') });
+		const propertyNames = this.state.propertyName && !this.propertyNames.includes(this.state.propertyName)
+			? [...this.propertyNames, this.state.propertyName] : this.propertyNames;
+		for (const name of propertyNames) propertySelect.createEl('option', { value: name, text: name });
+		propertySelect.value = this.state.propertyName;
+		propertySelect.disabled = !this.state.layers.includes('property');
+		propertySelect.addEventListener('change', () => void this.updateState({ propertyName: propertySelect.value }));
+		const propertyList = bar.createEl('details', { cls: 'semantic-atlas-property-relations' });
+		this.propertyList = propertyList;
+		propertyList.open = this.propertyListOpen;
+		propertyList.createEl('summary', { text: t('relations.propertyDetails') });
+		propertyList.addEventListener('toggle', () => {
+			if (this.propertyList !== propertyList) return;
+			this.propertyListOpen = propertyList.open;
+			if (propertyList.open) this.renderPropertyList();
+		});
+		if (propertyList.open) this.renderPropertyList();
+
 		for (const [key, countKey, options] of [
 			['semanticNeighbours', 'neighbourCount', NEIGHBOUR_COUNTS],
 			['suggestedLinks', 'suggestionCount', SUGGESTION_COUNTS],
@@ -437,7 +470,7 @@ export class RelationsLeafView extends ItemView {
 		if (remount) await this.mountGraph();
 		else if (change.colourBy !== undefined || change.sizeBy !== undefined || change.customGroups !== undefined) void this.updateStyles();
 		else if (change.nodeScale !== undefined) this.graph?.setNodeScale(this.state.nodeScale);
-		else if (change.local !== undefined || change.depth !== undefined || change.hideOrphans !== undefined) this.refresh();
+		else if (change.local !== undefined || change.depth !== undefined || change.hideOrphans !== undefined || change.propertyName !== undefined) this.refresh();
 		else {
 			this.updateOverlays();
 			this.updateMessage();
@@ -507,11 +540,53 @@ export class RelationsLeafView extends ItemView {
 		}, REFRESH_DELAY_MS);
 	}
 
+	/** A bounded, read-only view of property-link provenance. */
+	private renderPropertyList(): void {
+		const details = this.propertyList;
+		if (!details?.open) return;
+		details.querySelector('[data-property-content]')?.remove();
+		const content = details.createDiv({ attr: { 'data-property-content': '' } });
+		content.createEl('p', { cls: 'semantic-atlas-message', text: this.plugin.t('relations.propertyHint') });
+		const focus = this.state.local ? this.lastNote : null;
+		const edges = this.state.local && !focus ? [] : propertyLinksInScope(this.data?.edges ?? [], this.state.layers, focus, this.state.depth, this.state.showUnresolved);
+		content.createEl('p', { cls: 'semantic-atlas-message', text: this.plugin.t('relations.propertyCount', { count: edges.length }) });
+		const list = content.createEl('ul');
+		for (const edge of edges.slice(0, this.propertyListLimit)) {
+			const row = list.createEl('li');
+			const source = this.app.vault.getFileByPath(edge.from);
+			if (source instanceof TFile) {
+				const link = row.createEl('a', { cls: 'internal-link', text: edge.from, href: '#' });
+				link.addEventListener('click', (event) => { event.preventDefault(); void this.app.workspace.getLeaf(false).openFile(source); });
+			} else row.appendText(edge.from);
+			const property = edge.propertyName ?? this.plugin.t('relations.propertyUnknown');
+			const location = edge.propertyPaths?.length ? ` (${edge.propertyPaths.join(', ')})` : '';
+			row.appendText(` → ${property}${location} → `);
+			const target = edge.kind === 'unresolved' ? null : this.app.vault.getFileByPath(edge.to);
+			if (target instanceof TFile) {
+				const link = row.createEl('a', { cls: 'internal-link', text: edge.to, href: '#' });
+				link.addEventListener('click', (event) => { event.preventDefault(); void this.app.workspace.getLeaf(false).openFile(target); });
+			} else row.appendText(edge.to);
+			if (edge.count > 1) row.appendText(` ×${edge.count}`);
+		}
+		if (edges.length > this.propertyListLimit) content.createEl('button', { text: this.plugin.t('relations.propertyMore') }).addEventListener('click', () => {
+			this.propertyListLimit += 100;
+			this.renderPropertyList();
+		});
+	}
+
 	private refresh(selectPending = true): void {
 		if (!this.graph) return;
 		const started = performance.now();
 		const previous = this.graph.getViewState();
-		let data = filterRelations(collectRelations(readNotes(this.app), linkResolver(this.app), this.state.showAttachments ? readAttachments(this.app) : []), {
+		const collected = collectRelations(readNotes(this.app), linkResolver(this.app), this.state.showAttachments ? readAttachments(this.app) : []);
+		this.allEdges = collected.edges;
+		const names = [...new Set(collected.edges.flatMap((edge) => edge.propertyName ? [edge.propertyName] : []))].sort((a, b) => a.localeCompare(b));
+		if (JSON.stringify(names) !== JSON.stringify(this.propertyNames)) {
+			this.propertyNames = names;
+			this.renderToolbar();
+		}
+		let data = filterRelations(collected, {
+			propertyName: this.state.propertyName,
 			query: this.state.query,
 			hideOrphans: this.state.hideOrphans,
 			showUnresolved: this.state.showUnresolved,
@@ -520,6 +595,8 @@ export class RelationsLeafView extends ItemView {
 		this.focusFiltered = this.state.local && this.lastNote !== null && !data.nodes.some((node) => node.id === this.lastNote);
 		if (this.focusFiltered) data = { ...data, nodes: [], edges: [] };
 		this.data = data;
+		this.propertyListLimit = 100;
+		if (this.propertyListOpen) this.renderPropertyList();
 		const analysis = this.plugin.analysis.result();
 		const clusters = analysis && !analysis.skipped ? analysis.clusters : null;
 		this.groupsKey = this.semanticGroupsKey();
@@ -559,6 +636,7 @@ export class RelationsLeafView extends ItemView {
 			this.data, result,
 			this.state.semanticNeighbours ? this.state.neighbourCount : 0,
 			this.state.suggestedLinks ? this.state.suggestionCount : 0,
+			this.allEdges,
 		);
 	}
 

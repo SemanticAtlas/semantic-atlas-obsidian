@@ -7,6 +7,8 @@ export interface RelationsFilter {
 	hideOrphans: boolean;
 	showUnresolved: boolean;
 	layers: readonly LinkLayer[];
+	/** Null or undefined shows every property; other link layers are unchanged. */
+	propertyName?: string | null;
 }
 
 /** Filters by name, path or tag, then removes nodes with no visible explicit links. */
@@ -14,7 +16,10 @@ export function filterRelations(data: CollectedRelations, filter: RelationsFilte
 	const match = relationsQuery(filter.query);
 	const candidates = data.nodes.filter((node) => match(node, data.tagsByNode.get(node.id) ?? []));
 	const candidateIds = new Set(candidates.map((node) => node.id));
-	const edges = data.edges.filter((edge) => candidateIds.has(edge.from) && (edge.kind === 'unresolved' || candidateIds.has(edge.to)));
+	const edges = data.edges.filter((edge) => candidateIds.has(edge.from)
+		&& (edge.kind === 'unresolved' || candidateIds.has(edge.to))
+		&& (edge.kind !== 'unresolved' || edge.propertyName === undefined || filter.layers.includes('property'))
+		&& (!filter.propertyName || edge.propertyName === undefined && edge.kind !== 'property' || edge.propertyName === filter.propertyName));
 	if (!filter.hideOrphans) return { ...data, nodes: candidates, edges };
 	const connected = new Set<string>();
 	for (const edge of edges) {

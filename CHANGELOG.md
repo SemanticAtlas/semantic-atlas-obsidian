@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Filter graph links by frontmatter property name and inspect their source, property path and target.
+
 ## [0.4.0] - 2026-12-06
 
 ### Added

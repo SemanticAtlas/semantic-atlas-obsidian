@@ -1416,3 +1416,14 @@
 	width: 100%;
 	resize: vertical;
 }
+
+.semantic-atlas-property-relations {
+	flex-basis: 100%;
+	max-width: 100%;
+}
+
+.semantic-atlas-property-relations > [data-property-content] {
+	max-height: 18em;
+	overflow: auto;
+	overflow-wrap: anywhere;
+}

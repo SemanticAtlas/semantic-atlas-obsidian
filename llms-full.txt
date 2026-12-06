@@ -125,6 +125,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Filter graph links by frontmatter property name and inspect their source, property path and target.
+
 ## [0.4.0] - 2026-12-06
 
 ### Added
@@ -747,6 +751,14 @@ In Obsidian 1.15.1 (desktop, Linux) on a generated test vault: global and local 
 - The drawing is Canvas 2D and the simulation runs in the interface thread. That suits a few thousand notes; larger vaults will get WebGL and a worker.
 - The link graph does not yet offer semantic springs, cluster cohesion or projection anchoring.
 - There is no long-press pinning on touch screens.
+
+## Property names and provenance
+
+The link graph can filter the **Properties** layer by any frontmatter property name found in this vault. Choose **All properties** to keep the default behaviour. The filter applies to property links only: ordinary links and embeds remain controlled by their own layer toggles, and semantic neighbours and suggested links remain separate overlays. A filtered-out explicit link is never treated as a new suggestion merely because it is hidden by the property filter.
+
+Open **Property link details** in the graph options to inspect each visible property link as source → property → target. The original property path is shown for list items and nested fields, and a count indicates repeated references. The list follows the name/path/tag filter, the property layer and, in a local graph, its neighbourhood and depth; it displays up to 100 rows at a time. Missing targets are included only when unresolved links are enabled. Open a source or existing target by selecting its path. This view does not change notes.
+
+Property names come from Obsidian's metadata cache; array positions are grouped under their top-level property. Keys containing dots can be ambiguous when a vault also has nested keys with the same spelling; the longest matching top-level key is used and the cached path remains visible. Only actual internal links detected by Obsidian are relations. Plain text, numbers and external URLs are not converted into note nodes. The feature makes no assumptions about the meaning of any property and does not infer a SKOS relation.
 
 
 <!-- docs/METRICS.md -->

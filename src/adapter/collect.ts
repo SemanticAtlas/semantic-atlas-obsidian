@@ -13,6 +13,10 @@ export interface SourceReference {
 	link: string;
 	/** Original text, e.g. `[[Beta|alias]]` or `[beta](Beta.md)`. */
 	original: string;
+	/** Original frontmatter key, as supplied by Obsidian. */
+	propertyName?: string;
+	/** Full cache key, including nested fields and list positions. */
+	propertyPath?: string;
 }
 
 export interface SourceNote {
@@ -30,7 +34,10 @@ export interface SourceAttachment {
 /** Resolves a link path from a source note to a file path, or null when no file matches. */
 export type LinkResolver = (linkpath: string, sourcePath: string) => string | null;
 
+export interface PropertyEdge extends EdgeInput { propertyName?: string; propertyPaths?: string[] }
+
 export interface CollectedRelations extends RelationsData {
+	edges: PropertyEdge[];
 	/** Number of references to existing files that are not notes. */
 	attachmentLinks: number;
 	tagsByNode: ReadonlyMap<string, readonly string[]>;
@@ -47,16 +54,18 @@ const syntaxOf = (original: string): 'wiki' | 'markdown' =>
 const isNote = (path: string): boolean => path.toLowerCase().endsWith('.md');
 
 export function collectRelations(notes: readonly SourceNote[], resolve: LinkResolver, attachments: readonly SourceAttachment[] = []): CollectedRelations {
-	const counts = new Map<string, EdgeInput>();
+	const counts = new Map<string, PropertyEdge>();
 	const attachmentPaths = new Set(attachments.map((attachment) => attachment.path));
 	let attachmentLinks = 0;
 	for (const note of notes) {
 		for (const ref of note.references) {
+			// URL-valued properties are not vault note references.
+			if (ref.kind === 'property' && /^(?:[a-z][a-z0-9+.-]*:\/\/|mailto:|tel:|data:|urn:)/i.test(ref.link)) continue;
 			const linkpath = linkpathOf(ref.link);
 			const syntax = syntaxOf(ref.original);
 			// `[[#Heading]]` points inside the note itself.
 			const resolved = linkpath === '' ? note.path : resolve(linkpath, note.path);
-			let edge: EdgeInput;
+			let edge: PropertyEdge;
 			if (resolved === null) {
 				edge = { from: note.path, to: linkpath, kind: 'unresolved', syntax, count: 0 };
 			} else if (isNote(resolved)) {
@@ -66,15 +75,19 @@ export function collectRelations(notes: readonly SourceNote[], resolve: LinkReso
 				if (!attachmentPaths.has(resolved)) continue;
 				edge = { from: note.path, to: resolved, kind: ref.kind, syntax, count: 0 };
 			}
-			const key = `${edge.from}\u0000${edge.to}\u0000${edge.kind}\u0000${syntax}`;
+			if (ref.kind === 'property' && ref.propertyName !== undefined) edge.propertyName = ref.propertyName;
+			const key = JSON.stringify([edge.from, edge.to, edge.kind, syntax, edge.propertyName ?? null]);
 			const existing = counts.get(key);
-			if (existing) existing.count++;
-			else counts.set(key, { ...edge, count: 1 });
+			if (existing) {
+				existing.count++;
+				if (ref.propertyPath && !existing.propertyPaths?.includes(ref.propertyPath)) (existing.propertyPaths ??= []).push(ref.propertyPath);
+			} else counts.set(key, { ...edge, count: 1, ...(ref.propertyPath ? { propertyPaths: [ref.propertyPath] } : {}) });
 		}
 	}
 	const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+	for (const edge of counts.values()) edge.propertyPaths?.sort(cmp);
 	const edges = [...counts.values()].sort(
-		(a, b) => cmp(a.from, b.from) || cmp(a.to, b.to) || cmp(a.kind, b.kind) || cmp(a.syntax ?? '', b.syntax ?? ''),
+		(a, b) => cmp(a.from, b.from) || cmp(a.to, b.to) || cmp(a.kind, b.kind) || cmp(a.syntax ?? '', b.syntax ?? '') || cmp(a.propertyName ?? '', b.propertyName ?? ''),
 	);
 	return {
 		nodes: [...notes.map((n) => ({ id: n.path, label: n.title })), ...attachments.map((a) => ({ id: a.path, label: a.title }))],
@@ -107,6 +120,7 @@ export function relationOverlays(
 	result: { notes: ReadonlyMap<string, unknown>; knn: { k: number; neighbours: Uint32Array }; suggestions: { items: readonly { a: string; b: string }[] } } | null,
 	neighbourCount: number,
 	suggestionCount: number,
+	allEdges: readonly EdgeInput[] = data.edges,
 ): NonNullable<RelationsData['overlays']> {
 	if (!result) return [];
 	const ids = [...result.notes.keys()];
@@ -129,7 +143,7 @@ export function relationOverlays(
 			}
 		}
 	}
-	const linked = new Set(data.edges.filter((edge) => edge.kind !== 'unresolved').map((edge) => keyOf(edge.from, edge.to)));
+	const linked = new Set(allEdges.filter((edge) => edge.kind !== 'unresolved').map((edge) => keyOf(edge.from, edge.to)));
 	seen.clear();
 	let suggestions = 0;
 	for (const { a, b } of result.suggestions.items) {
