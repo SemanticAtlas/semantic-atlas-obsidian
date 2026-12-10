@@ -602,10 +602,33 @@
 	flex-wrap: wrap;
 }
 
+.semantic-atlas-cluster-head {
+	gap: var(--size-4-1);
+}
+
 .semantic-atlas-cluster-head h3 {
 	margin: 0;
 	font-size: var(--font-ui-medium);
-	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The notes of a cluster: compact rows, the actions at the end (as in related notes). */
+.semantic-atlas-cluster .semantic-atlas-cluster-members {
+	gap: var(--size-2-2);
+	margin-top: var(--size-4-1);
+}
+
+.semantic-atlas-cluster-members .semantic-atlas-related-title {
+	font-weight: var(--font-normal);
+}
+
+.semantic-atlas-cluster-members .semantic-atlas-related-row > .clickable-icon,
+.semantic-atlas-cluster-head > .clickable-icon {
+	flex: none;
+	padding: var(--size-2-1);
 }
 
 .semantic-atlas-cluster p,

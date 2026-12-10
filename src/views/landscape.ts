@@ -17,6 +17,8 @@ import { TimeDetailModal } from './time-detail-modal';
 import { renderTimeTable } from './time-table';
 import { renderTimeChart } from './time-chart';
 import { renderMeter } from './visual-meter';
+import { newGroupsUi, renderClusterCard, renderGroupsToolbar, type GroupsHost } from './groups-view';
+import { relatedBeginning } from './related-context';
 import { buildFocusMatrix } from '../analysis/focus-matrix';
 import { renderAxesSettingsAction, renderFocusMatrix } from './focus-matrix-view';
 import { FocusDetailModal } from './focus-detail-modal';
@@ -40,6 +42,8 @@ interface LandscapeState extends Record<string, unknown> {
 	from: string;
 	to: string;
 	explorer?: Record<string, unknown>;
+	/** Groups tab: show the beginning of a note when its row is expanded. */
+	groupsPreview?: boolean;
 }
 
 const isTab = (x: unknown): x is Tab => typeof x === 'string' && (TABS as readonly string[]).includes(x);
@@ -58,6 +62,8 @@ export class LandscapeView extends ItemView {
 	private mapState: Record<string, unknown> = { layout: 'landscape' };
 	private shown: AnalysisResult | null = null;
 	private pendingSelection: string | null = null;
+	/** What is expanded in the Groups tab, kept across redraws. */
+	private readonly groupsUi = newGroupsUi(false);
 	private ticket = 0;
 
 	constructor(
@@ -111,6 +117,10 @@ export class LandscapeView extends ItemView {
 			}
 			if (typeof s.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.from)) this.state.from = s.from;
 			if (typeof s.to === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.to)) this.state.to = s.to;
+			if (typeof s.groupsPreview === 'boolean') {
+				this.state.groupsPreview = s.groupsPreview;
+				this.groupsUi.preview = s.groupsPreview;
+			}
 		}
 		await super.setState(state, result);
 		this.render(true);
@@ -332,55 +342,47 @@ export class LandscapeView extends ItemView {
 	// ---- clusters -------------------------------------------------------------------------
 
 	private renderClusters(body: HTMLElement, result: AnalysisResult): void {
+		const bar = body.createDiv({ cls: 'semantic-atlas-toolbar' });
 		if (this.plugin.settings.llm.provider !== 'off') {
-			const bar = body.createDiv({ cls: 'semantic-atlas-toolbar' });
 			const b = bar.createEl('button', { text: this.t('llm.button') });
 			b.addEventListener('click', () => {
 				this.plugin.nameWithLlm();
 			});
 		}
+		const ui = this.groupsUi;
+		ui.refresh = [];
+		const host: GroupsHost = {
+			t: this.plugin.t,
+			title: (id) => this.app.vault.getFileByPath(id)?.basename ?? id,
+			noteLink: (parent, id) => this.noteLink(parent, id),
+			centrality: (id) => result.notes.get(id)?.centrality ?? Number.NaN,
+			role: (id) => result.notes.get(id)?.role,
+			beginning: async (id) => {
+				const file = this.app.vault.getFileByPath(id);
+				if (!file) return null;
+				try {
+					return relatedBeginning(await this.app.vault.cachedRead(file), 240);
+				} catch (error) {
+					this.plugin.log.error('read note beginning', error);
+					return null;
+				}
+			},
+			rename: (head, title, c) => this.editName(head, title, c.id, c.name, c.manual),
+			showOnMap: (id) => this.focusNote(id),
+			setPreview: (on) => {
+				this.state.groupsPreview = on;
+				ui.preview = on;
+				if (!on) ui.members.setAll(false);
+				this.app.workspace.requestSaveLayout();
+				this.render(true);
+			},
+		};
+		renderGroupsToolbar(bar, host, ui);
 		const summaries = this.plugin.analysis.summaries();
 		const list = body.createDiv({ cls: 'semantic-atlas-clusters' });
 		for (const c of result.clusters) {
-			const card = list.createEl('section', { cls: 'semantic-atlas-cluster' });
-			card.style.setProperty('--sa-swatch', colourOf(c.id));
-			const head = card.createDiv({ cls: 'semantic-atlas-cluster-head' });
-			head.createSpan({ cls: 'semantic-atlas-swatch', attr: { 'aria-hidden': 'true' } });
-			const title = head.createEl('h3', { text: c.name });
-			if (c.manual) head.createSpan({ cls: 'semantic-atlas-badge', text: this.t('clusters.manual') });
-			const rename = head.createEl('button', { cls: 'clickable-icon', attr: { 'aria-label': this.t('clusters.rename') } });
-			setIcon(rename, 'pencil');
-			rename.addEventListener('click', () => {
-				this.editName(head, title, c.id, c.name, c.manual);
-			});
-
-			const summary = summaries.get(c.id);
-			if (summary) card.createEl('p', { cls: 'semantic-atlas-cluster-summary', text: summary });
-			const facts = card.createEl('p', { cls: 'semantic-atlas-cluster-facts' });
-			facts.appendText(`${this.t('clusters.notes', { count: c.size })} · ${this.t('clusters.stability', { percent: Math.round(c.stability * 100) })}`);
-			renderMeter(card, c.stability * 100, 0, 100, this.t('clusters.stabilityMeter'), this.t('visual.unavailable'));
 			const connectors = c.members.filter((id) => result.notes.get(id)?.role === 'connector').length;
-			if (connectors > 0) facts.appendText(` · ${this.t('clusters.connectors', { count: connectors })}`);
-			if (c.stability < 0.6) card.createEl('p', { cls: 'semantic-atlas-warning', text: this.t('clusters.unstable') });
-			if (c.terms.length > 0) {
-				card.createEl('p', { cls: 'semantic-atlas-label', text: this.t('clusters.terms') });
-				card.createEl('p', { cls: 'semantic-atlas-cluster-terms', text: c.terms.join(', ') });
-			}
-			card.createEl('p', { cls: 'semantic-atlas-label', text: this.t('clusters.members') });
-			card.createEl('p', { cls: 'semantic-atlas-message', text: this.t('clusters.membersHelp') });
-			const member = (parent: HTMLElement, id: string): void => {
-				const li = parent.createEl('li');
-				this.noteLink(li, id);
-				renderMeter(li, result.notes.get(id)?.centrality ?? Number.NaN, -1, 1, this.t('clusters.centrality', { note: this.app.vault.getFileByPath(id)?.basename ?? id }), this.t('visual.unavailable'));
-			};
-			const ul = card.createEl('ul');
-			for (const id of c.members.slice(0, MEMBERS_SHOWN)) member(ul, id);
-			if (c.members.length > MEMBERS_SHOWN) {
-				const more = card.createEl('details');
-				more.createEl('summary', { text: this.t('clusters.more', { count: c.members.length - MEMBERS_SHOWN }) });
-				const rest = more.createEl('ul');
-				for (const id of c.members.slice(MEMBERS_SHOWN)) member(rest, id);
-			}
+			renderClusterCard(list, c, { summary: summaries.get(c.id) ?? null, connectors, shown: MEMBERS_SHOWN }, host, ui);
 		}
 	}
 
