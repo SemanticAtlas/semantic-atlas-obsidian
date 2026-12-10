@@ -7,9 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Model files shared between applications: in a host application that offers a shared model folder, and with the permission given there, the model files are downloaded once per device. Files already downloaded on this device are moved to the folder; clearing the plugin's data deletes only this device's copy. Elsewhere, nothing changes.
+
 ### Changed
 
 - Landscape, **Clusters**: laid out like the related notes. Small gauges with their value replace the full-width bars (cluster stability, similarity of each note to its centroid); each note row ends with its role and a button that shows it on the map; cards collapse and expand, one by one or all at once; an optional preview, saved with the view, shows the beginning of a note when its row is expanded.
+- Downloading the model checks which files are already there by listing them, without reading them.
 
 ## [0.7.1] - 2026-12-06
 

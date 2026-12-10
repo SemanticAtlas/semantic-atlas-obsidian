@@ -561,3 +561,25 @@ describe('index generation safety', () => {
 		}
 	});
 });
+
+describe('model files shared by the host application', () => {
+	it('finds the model in the shared folder of the host, without its own copy, and keeps its own store otherwise', async () => {
+		const { MODELS } = await import('@semanticatlas/core');
+		const settings = { ...DEFAULT_SETTINGS.index, enabled: true };
+		const spec = MODELS[settings.model as keyof typeof MODELS];
+		const files = Object.values(spec.assets).map((asset) => ({ sha256: asset.sha256, name: asset.name, size: asset.size }));
+		const own = { listFiles: vi.fn(async () => []), getFile: vi.fn(async () => null), close: vi.fn() };
+		mocks.modelStore.mockReset().mockResolvedValue(own);
+		const app = { vault: { adapter: { exists: async () => false } } } as unknown as App;
+		const withoutHost = new IndexingService(app, () => settings, logger);
+		expect(await withoutHost.hasModel()).toBe(false);
+		const host = globalThis as unknown as { semanticAtlasHost?: unknown };
+		host.semanticAtlasHost = { sharedModels: { version: 1, list: async () => files, read: vi.fn(), write: vi.fn(), delete: vi.fn() } };
+		try {
+			const service = new IndexingService(app, () => settings, logger);
+			expect(await service.hasModel()).toBe(true);
+		} finally {
+			delete host.semanticAtlasHost;
+		}
+	});
+});

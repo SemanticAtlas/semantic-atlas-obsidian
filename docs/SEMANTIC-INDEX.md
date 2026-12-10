@@ -25,6 +25,15 @@ Qwen3 gives better maps and search across languages: on the S2 test set, with pe
 
 Qwen3's files are the official ones, downloaded from [Hugging Face](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF) at a fixed commit (`370f27d7` for the GGUF Q8_0 weights, `97b0c614` for the tokenizer and configuration), which redirects to its CDN (`*.cdn.hf.co`); each file's SHA-256 is checked, as for granite. **Import files…** accepts the same three files: the Q8_0 weights, tokenizer and configuration, recognised by their hashes.
 
+### Model files shared between applications
+
+When Semantic Atlas runs in a host application that offers a shared model folder (as `window.semanticAtlasHost.sharedModels`, version 1 of the contract described in `src/indexing/shared-models.ts`), and the user allowed it there, the model files are downloaded once per device for every application that uses the same folder. The host reads and writes the folder (on a computer, `~/.cache/semantic-atlas/models`, or `%LOCALAPPDATA%\semantic-atlas\models` on Windows); the plugin itself reads and writes nothing outside the vault and the application's storage. Each file is named by its SHA-256, and the host accepts it only once its bytes match: a file of the folder is never overwritten or forged, and the host checks a file again when it changed.
+
+- A file already in the folder is not downloaded again; a downloaded or imported file goes to the folder. If the folder refuses it, it stays in this device's storage, as before.
+- At the first start with the folder, the model files already downloaded on this device are moved to it; each local copy is deleted only once the folder lists the file.
+- **Clear all data of the plugin** with the model deletes only this device's copy: a shared file may serve other applications, and the host asks the user before deleting one.
+- Without such a host (in Obsidian, for example), nothing changes: the model files stay in this device's IndexedDB.
+
 ### Experimental Clipstral on desktop
 
 Clipstral (Mistral Multimodal Embed 1B, Apache-2.0) is an optional local backend, not a WASM model or an automatic download. Install and enable the separate desktop-only [Semantic Atlas Desktop](https://github.com/SemanticAtlas/semantic-atlas-obsidian-desktop) companion alongside this plugin. It also needs a separately installed **experimental, currently unpublished** Semantic Atlas core runtime, standalone Node.js, Python environment, and pinned model files (about 2.5 GB, with additional memory needed). Follow `src/embed/clipstral-runtime/README.md` in that core installation; build the core and install its dependencies. Use the complete model revision specified there, including its Python source. The runtime verifies the pinned files before loading model code and uses offline mode.

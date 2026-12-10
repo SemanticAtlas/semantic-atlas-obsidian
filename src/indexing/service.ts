@@ -46,6 +46,7 @@ import { isExcluded, planWork, settingsHash } from './plan';
 import { discoverIndexVariants, openCompatibleIndex, readIndexVariants } from './index-variants';
 import { passageResults } from './passage-results';
 import { bestPassage, closestPassages } from './passage-matching';
+import { migrateToShared, sharedModelsOf, withSharedModels } from './shared-models';
 import { CHUNK_SEPARATOR, rankHybrid } from './hybrid-ranking';
 import { IndexRate } from './rate';
 import { IndexHistory, type IndexRun } from './history';
@@ -308,7 +309,7 @@ export class IndexingService {
 		}
 		try {
 			if (this.spec.id !== CLIPSTRAL_ID) {
-				const models = await openModelStore();
+				const models = await this.openModels();
 				if (generation !== this.generation) {
 					models.close();
 					return;
@@ -412,9 +413,24 @@ export class IndexingService {
 		return [this.spec.assets.weights, this.spec.assets.tokenizer, this.spec.assets.config];
 	}
 
+	/**
+	 * The store of the model files: this device's IndexedDB, or the shared model folder of the host
+	 * application when it offers one and the user allowed it (files downloaded once per device).
+	 * Model files already in IndexedDB are then moved to the shared folder.
+	 */
+	private async openModels(): Promise<ModelStore> {
+		const local = await openModelStore();
+		const shared = sharedModelsOf(typeof window === 'undefined' ? null : window);
+		if (!shared) return local;
+		const log = { warn: (message: string) => this.log.warn(message) };
+		const moved = await migrateToShared(local, shared, { log });
+		if (moved > 0) this.log.debug(`shared model folder: ${moved} model files moved from this device's storage`);
+		return withSharedModels(local, shared, { log });
+	}
+
 	async hasModel(): Promise<boolean> {
 		if (this.spec.id === CLIPSTRAL_ID) return this.desktopProvider?.configured() ?? false;
-		const store = this.models ?? (this.models = await openModelStore());
+		const store = this.models ?? (this.models = await this.openModels());
 		const have = new Set((await store.listFiles()).map((f) => f.sha256));
 		return this.assets().every((a) => have.has(a.sha256));
 	}
@@ -425,12 +441,14 @@ export class IndexingService {
 		const controller = new AbortController();
 		this.download = controller;
 		try {
-			const store = this.models ?? (this.models = await openModelStore());
+			const store = this.models ?? (this.models = await this.openModels());
 			const total = this.spec.totalBytes;
 			let before = 0;
 			this.set({ phase: 'downloading', bytesDone: 0, bytesTotal: total, message: '' });
+			// Listed rather than read: a file of a shared folder is not read just to know it is there.
+			const have = new Set((await store.listFiles()).map((f) => f.sha256));
 			for (const asset of this.assets()) {
-				if (!(await store.getFile(asset.sha256))) {
+				if (!have.has(asset.sha256)) {
 					const bytes = await downloadAsset(asset, requestUrlTransport, {
 						store,
 						signal: controller.signal,
@@ -462,7 +480,7 @@ export class IndexingService {
 
 	/** Stores model files chosen by the user (offline install); returns the names not recognised. */
 	async importModelFiles(files: { name: string; bytes: Uint8Array }[]): Promise<string[]> {
-		const store = this.models ?? (this.models = await openModelStore());
+		const store = this.models ?? (this.models = await this.openModels());
 		const bySha = new Map(this.assets().map((a) => [a.sha256, a]));
 		const unknown: string[] = [];
 		for (const f of files) {
