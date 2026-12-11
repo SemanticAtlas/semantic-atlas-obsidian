@@ -125,6 +125,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Link graphs, explorer and landscape map: when the view was resized during an animated camera move (opening in a panel, dragging a split), part of the graph stayed drawn twice below a line (old frames, for example large nodes from a zoom). The move now keeps the current size of the view, and each frame clears the whole canvas (Semantic Atlas core 0.26.1).
+
 ## [0.8.2] - 2026-12-11
 
 ### Changed
