@@ -1,6 +1,7 @@
 import { Modal, Notice, Setting, type App } from 'obsidian';
 import type { IndexingService, IndexState } from '../indexing/service';
 import type { Translate } from '../i18n';
+import { modelStorageMessage } from '../indexing/shared-models';
 
 const mb = (bytes: number): string => (bytes / 1e6).toFixed(1);
 
@@ -41,7 +42,9 @@ export class ModelModal extends Modal {
 		const from = url.includes('/releases/download/') ? url.replace(/\/download\/([^/]+)\/.*$/, '/tag/$1') : url.replace(/\/resolve\/([0-9a-f]{8})[0-9a-f]*\/.*$/, '/tree/$1');
 		row(t('model.from'), (td) => td.createEl('a', { text: new URL(from).host + new URL(from).pathname, href: from }));
 		if (spec.desktopOnly) contentEl.createEl('p', { cls: 'semantic-atlas-warning', text: t('model.slow') });
-		contentEl.createEl('p', { cls: 'setting-item-description', text: t('model.storage') });
+		// Where the model is kept: this device's storage, or the host's shared model folder.
+		const storage = modelStorageMessage(this.service.sharedModelFolder());
+		contentEl.createEl('p', { cls: 'setting-item-description', text: storage.key === 'model.storageSharedFolder' ? t(storage.key, { folder: storage.folder }) : t(storage.key) });
 
 		const progress = contentEl.createEl('progress', { cls: 'semantic-atlas-progress' });
 		progress.max = spec.totalBytes;

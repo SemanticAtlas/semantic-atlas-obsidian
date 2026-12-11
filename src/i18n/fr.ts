@@ -205,6 +205,8 @@ export const fr: Record<MessageKey, string> = {
 	'model.from': "Depuis",
 	'model.sizeValue': "{mb} Mo",
 	'model.storage': "Conservé dans le stockage local de l'application (pas dans votre vault, pas synchronisé). Vous pouvez le supprimer à tout moment avec « Effacer toutes les données de l'extension ».",
+	'model.storageShared': "Conservé dans le dossier de modèles partagé de l'application, une seule fois pour toutes les applications de cet appareil qui s'en servent (pas dans votre vault, pas synchronisé). Effacer les données de l'extension ne l'y supprime pas : l'application vous demande votre accord avant de supprimer un fichier partagé.",
+	'model.storageSharedFolder': "Conservé dans le dossier de modèles partagé de l'application, {folder}, une seule fois pour toutes les applications de cet appareil qui s'en servent (pas dans votre vault, pas synchronisé). Effacer les données de l'extension ne l'y supprime pas : l'application vous demande votre accord avant de supprimer un fichier partagé.",
 	'model.downloadButton': "Télécharger et indexer",
 	'model.importButton': "Importer des fichiers…",
 	'model.importHint': "Sans réseau : téléchargez ailleurs les trois fichiers de la release, puis importez-les ici.",

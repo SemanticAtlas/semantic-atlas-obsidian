@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Model files shared between applications: in a host application that offers a shared model folder, and with the permission given there, the model files are downloaded once per device. Files already downloaded on this device are moved to the folder; clearing the plugin's data deletes only this device's copy. Elsewhere, nothing changes.
+- Model files shared between applications: in a host application that offers a shared model folder, and with the permission given there, the model files are downloaded once per device. Files already downloaded on this device are moved to the folder; clearing the plugin's data deletes only this device's copy. The download dialog then says that the model is kept in that folder (with its path when the host gives it). Elsewhere, nothing changes.
 
 ### Changed
 

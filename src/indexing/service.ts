@@ -46,7 +46,7 @@ import { isExcluded, planWork, settingsHash } from './plan';
 import { discoverIndexVariants, openCompatibleIndex, readIndexVariants } from './index-variants';
 import { passageResults } from './passage-results';
 import { bestPassage, closestPassages } from './passage-matching';
-import { migrateToShared, sharedModelsOf, withSharedModels } from './shared-models';
+import { migrateToShared, sharedModelsOf, withSharedModels, type SharedModels } from './shared-models';
 import { CHUNK_SEPARATOR, rankHybrid } from './hybrid-ranking';
 import { IndexRate } from './rate';
 import { IndexHistory, type IndexRun } from './history';
@@ -413,6 +413,11 @@ export class IndexingService {
 		return [this.spec.assets.weights, this.spec.assets.tokenizer, this.spec.assets.config];
 	}
 
+	/** The shared model folder of the host application, when it offers one and the user allowed it. */
+	sharedModelFolder(): SharedModels | null {
+		return sharedModelsOf(typeof window === 'undefined' ? null : window);
+	}
+
 	/**
 	 * The store of the model files: this device's IndexedDB, or the shared model folder of the host
 	 * application when it offers one and the user allowed it (files downloaded once per device).
@@ -420,7 +425,7 @@ export class IndexingService {
 	 */
 	private async openModels(): Promise<ModelStore> {
 		const local = await openModelStore();
-		const shared = sharedModelsOf(typeof window === 'undefined' ? null : window);
+		const shared = this.sharedModelFolder();
 		if (!shared) return local;
 		const log = { warn: (message: string) => this.log.warn(message) };
 		const moved = await migrateToShared(local, shared, { log });

@@ -29,6 +29,7 @@ Qwen3's files are the official ones, downloaded from [Hugging Face](https://hugg
 
 When Semantic Atlas runs in a host application that offers a shared model folder (as `window.semanticAtlasHost.sharedModels`, version 1 of the contract described in `src/indexing/shared-models.ts`), and the user allowed it there, the model files are downloaded once per device for every application that uses the same folder. The host reads and writes the folder (on a computer, `~/.cache/semantic-atlas/models`, or `%LOCALAPPDATA%\semantic-atlas\models` on Windows); the plugin itself reads and writes nothing outside the vault and the application's storage. Each file is named by its SHA-256, and the host accepts it only once its bytes match: a file of the folder is never overwritten or forged, and the host checks a file again when it changed.
 
+- The download dialog says where the model will be kept: the shared folder, with its path when the host gives it (`sharedModels.folder`), instead of this device's storage.
 - A file already in the folder is not downloaded again; a downloaded or imported file goes to the folder. If the folder refuses it, it stays in this device's storage, as before.
 - At the first start with the folder, the model files already downloaded on this device are moved to it; each local copy is deleted only once the folder lists the file.
 - **Clear all data of the plugin** with the model deletes only this device's copy: a shared file may serve other applications, and the host asks the user before deleting one.

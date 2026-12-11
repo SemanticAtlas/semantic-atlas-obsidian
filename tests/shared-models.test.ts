@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ModelStore } from '@semanticatlas/core';
-import { migrateToShared, sharedModelsOf, withSharedModels, type SharedModelFile, type SharedModels, type SharedModelWriter } from '../src/indexing/shared-models';
+import { migrateToShared, modelStorageMessage, sharedModelsOf, withSharedModels, type SharedModelFile, type SharedModels, type SharedModelWriter } from '../src/indexing/shared-models';
 
 async function sha(bytes: Uint8Array): Promise<string> {
 	const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes));
@@ -183,5 +183,12 @@ describe('shared model folder of the host application', () => {
 		await kept.putFile(await sha(a), 'model.gguf', a);
 		expect(await migrateToShared(kept, sharedFolder({ failWrite: 'unwritable' }), { log: { warn: () => {} } })).toBe(0);
 		expect(kept.files.size).toBe(1);
+	});
+
+	it('tells where a downloaded model is kept: this device, or the shared folder (with its path when the host gives it)', () => {
+		expect(modelStorageMessage(null)).toEqual({ key: 'model.storage' });
+		expect(modelStorageMessage({ ...sharedFolder(), folder: '/Users/me/.cache/semantic-atlas/models' })).toEqual({ key: 'model.storageSharedFolder', folder: '/Users/me/.cache/semantic-atlas/models' });
+		expect(modelStorageMessage(sharedFolder())).toEqual({ key: 'model.storageShared' });
+		expect(modelStorageMessage({ ...sharedFolder(), folder: '  ' })).toEqual({ key: 'model.storageShared' });
 	});
 });

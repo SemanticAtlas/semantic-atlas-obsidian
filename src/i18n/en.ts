@@ -187,6 +187,8 @@ export const en = {
 	'model.from': "From",
 	'model.sizeValue': "{mb} MB",
 	'model.storage': "Stored in this app's local storage (not in your vault, not synced). You can delete it at any time with the command to clear all data of the plugin.",
+	'model.storageShared': "Stored in the shared model folder of this application, once for every application of this device that uses it (not in your vault, not synced). Clearing the data of the plugin does not delete it there: the application asks you before deleting a shared file.",
+	'model.storageSharedFolder': "Stored in the shared model folder of this application, {folder}, once for every application of this device that uses it (not in your vault, not synced). Clearing the data of the plugin does not delete it there: the application asks you before deleting a shared file.",
 	'model.downloadButton': "Download and index",
 	'model.importButton': "Import files…",
 	'model.importHint': "Without network: download the three files of the release elsewhere, then import them here.",

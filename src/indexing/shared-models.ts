@@ -30,6 +30,8 @@ export interface SharedModelWriter {
 
 export interface SharedModels {
 	readonly version: 1;
+	/** Absolute path of the folder, when the host tells it (shown to the user). */
+	readonly folder?: string;
 	list(): Promise<SharedModelFile[]>;
 	/** Bytes `start..end` (fewer past the end), 64 MiB at most per call; the buffer is transferred. */
 	read(sha256: string, start: number, end: number): Promise<ArrayBuffer>;
@@ -37,6 +39,13 @@ export interface SharedModels {
 	write(sha256: string, name: string, size: number): Promise<{ readonly exists: true } | SharedModelWriter>;
 	/** Asks the user first: a file may serve other applications. Not used by the plugin. */
 	delete(sha256: string): Promise<void>;
+}
+
+/** Which text says where a downloaded model is kept (`folder`: the shared folder's path). */
+export function modelStorageMessage(shared: SharedModels | null): { key: 'model.storage' | 'model.storageShared' } | { key: 'model.storageSharedFolder'; folder: string } {
+	if (!shared) return { key: 'model.storage' };
+	const folder = typeof shared.folder === 'string' ? shared.folder.trim() : '';
+	return folder ? { key: 'model.storageSharedFolder', folder } : { key: 'model.storageShared' };
 }
 
 /** The host's limit per read or append call. */
