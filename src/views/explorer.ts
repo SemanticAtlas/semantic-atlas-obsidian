@@ -30,6 +30,7 @@ import { installGraphKeyboard } from './graph-keyboard';
 import { zoomExplorer } from './explorer-navigation';
 import { SPACE_WIDGETS, SpaceNavigation, readSpaceWidget, type SpaceWidget } from './space-navigation';
 import { IndexProgress } from './index-progress';
+import { indexNotice } from './index-notice';
 import { performanceDefaults } from '../settings/performance';
 import { DEFAULT_SPACE_DISPLAY, readSpaceDisplay, type SpaceDisplay } from './space-display';
 import type { MessageKey } from '../i18n';
@@ -206,6 +207,8 @@ export class ExplorerController extends Component {
 		private readonly contentEl: HTMLElement,
 		private readonly onFilterChange?: (filter: string) => void,
 		private readonly onColourChange?: (colour: ColourBy) => void,
+		/** Inside another view (the landscape), which shows the indexing progress and the index notice. */
+		private readonly options: { embedded?: boolean } = {},
 	) {
 		super();
 		this.app = plugin.app;
@@ -327,9 +330,11 @@ export class ExplorerController extends Component {
 		contentEl.empty();
 		contentEl.addClass('semantic-atlas-explorer');
 		this.toolbar = contentEl.createDiv({ cls: 'semantic-atlas-toolbar' });
-		const progress = new IndexProgress(contentEl.createDiv(), this.plugin.t);
-		progress.update(this.plugin.index.getState());
-		this.register(this.plugin.index.onChange((state) => progress.update(state)));
+		if (!this.options.embedded) {
+			const progress = new IndexProgress(contentEl.createDiv(), this.plugin.t);
+			progress.update(this.plugin.index.getState());
+			this.register(this.plugin.index.onChange((state) => progress.update(state)));
+		}
 		this.message = contentEl.createEl('p', { cls: 'semantic-atlas-message', attr: { 'aria-live': 'polite' } });
 		this.quality = contentEl.createEl('p', { cls: 'semantic-atlas-message semantic-atlas-map-quality' });
 		this.crumbs = contentEl.createEl('nav', { cls: 'semantic-atlas-crumbs', attr: { 'aria-label': this.plugin.t('explorer.submap.crumbs') } });
@@ -755,7 +760,11 @@ export class ExplorerController extends Component {
 		if (!el) return;
 		el.empty();
 		const a = this.plugin.analysis.getState();
-		if (!this.plugin.index.isReady() && !result) {
+		const notice = indexNotice(this.plugin.index.getState().phase, result !== null);
+		if (this.options.embedded && (notice !== null || (!this.plugin.index.isReady() && !result))) {
+			// The landscape says it.
+		} else if (notice === 'indexing') el.setText(this.t('landscape.indexing'));
+		else if (notice === 'notReady' || (!this.plugin.index.isReady() && !result)) {
 			el.setText(this.t(Platform.isMobile ? 'landscape.notReadyMobile' : 'landscape.notReady'));
 			const b = el.createEl('button', { text: this.t('related.setUpButton'), cls: 'mod-cta' });
 			b.addEventListener('click', () => void this.plugin.setUpIndex());

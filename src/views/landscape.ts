@@ -8,6 +8,7 @@ import { ItemView, Platform, TFile, setIcon, type ViewStateResult, type Workspac
 import { colourOf, type AnalysisResult, type Period } from '@semanticatlas/core';
 import type SemanticAtlasPlugin from '../main';
 import { IndexProgress } from './index-progress';
+import { indexNotice } from './index-notice';
 import { ExplorerController } from './explorer';
 import type { MessageKey } from '../i18n';
 import { qualityReport } from '../analysis/quality';
@@ -140,9 +141,13 @@ export class LandscapeView extends ItemView {
 		this.quality = contentEl.createEl('details', { cls: 'semantic-atlas-quality' });
 		this.quality.open = false;
 		this.register(this.plugin.analysis.onChange(() => this.render(false)));
+		let phase = this.plugin.index.getState().phase;
 		this.register(this.plugin.index.onChange((s) => {
 			progress.update(s);
-			if (s.phase !== 'indexing' && s.phase !== 'downloading') this.renderMessage();
+			// Redrawn when the phase changes, not at each indexed note.
+			if (s.phase === phase) return;
+			phase = s.phase;
+			this.renderMessage();
 		}));
 		this.render(true);
 		await Promise.resolve();
@@ -276,7 +281,12 @@ export class LandscapeView extends ItemView {
 		el.empty();
 		const a = this.plugin.analysis.getState();
 		const result = this.plugin.analysis.result();
-		if (!this.plugin.index.isReady() && !result) {
+		const notice = indexNotice(this.plugin.index.getState().phase, result !== null);
+		if (notice === 'indexing') {
+			el.setText(this.t('landscape.indexing'));
+			return;
+		}
+		if (notice === 'notReady' || (!this.plugin.index.isReady() && !result)) {
 			el.setText(this.t(Platform.isMobile ? 'landscape.notReadyMobile' : 'landscape.notReady'));
 			const b = el.createEl('button', { text: this.t('related.setUpButton'), cls: 'mod-cta' });
 			b.addEventListener('click', () => void this.plugin.setUpIndex());
@@ -306,6 +316,8 @@ export class LandscapeView extends ItemView {
 						if (colour === 'cluster' || colour === 'nearest') this.state.colour = colour;
 						else if (colour === 'relevanceBands') this.state.colour = 'relevance';
 					},
+					// The landscape shows the indexing progress and the index notice itself.
+					{ embedded: true },
 				));
 				this.map.setState(this.mapState);
 				void this.map.onOpen();

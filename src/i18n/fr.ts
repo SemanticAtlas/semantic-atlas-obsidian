@@ -392,6 +392,7 @@ export const fr: Record<MessageKey, string> = {
 	"landscape.tab.time": "Dans le temps",
 	"landscape.tab.axes": "Axes",
 	"landscape.update": "Mettre à jour l'analyse",
+	"landscape.indexing": "Les notes sont en cours d'indexation (avancement ci-dessus). Le paysage s'affiche à la fin du passage ; mettez l'indexation en pause pour analyser les notes déjà indexées.",
 	"landscape.notReady": "Le paysage a besoin de l'index sémantique.",
 	"landscape.waiting": "L'analyse démarre dans un instant…",
 	"landscape.running": "Analyse du coffre en cours…",

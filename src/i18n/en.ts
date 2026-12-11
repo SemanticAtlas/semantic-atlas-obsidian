@@ -388,6 +388,7 @@ export const en = {
 	"landscape.tab.time": "Over time",
 	"landscape.tab.axes": "Axes",
 	"landscape.update": "Update the analysis",
+	"landscape.indexing": "The notes are being indexed (progress above). The landscape appears once the indexing pass ends; pause it to analyse the notes indexed so far.",
 	"landscape.notReady": "The landscape needs the semantic index.",
 	"landscape.waiting": "The analysis starts in a moment…",
 	"landscape.running": "Analysing the vault…",

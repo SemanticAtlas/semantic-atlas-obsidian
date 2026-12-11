@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Landscape, **Clusters**: laid out like the related notes. Small gauges with their value replace the full-width bars (cluster stability, similarity of each note to its centroid); each note row ends with its role and a button that shows it on the map; cards collapse and expand, one by one or all at once; an optional preview, saved with the view, shows the beginning of a note when its row is expanded.
 - Downloading the model checks which files are already there by listing them, without reading them.
 
+### Fixed
+
+- Landscape: while the notes were being indexed, it could keep saying that it needs the semantic index, with a set-up button, and it showed the indexing progress twice. It now says that the notes are being indexed, shows the progress once, and tells that pausing the indexing analyses the notes indexed so far.
+
 ## [0.7.1] - 2026-12-06
 
 ### Added
