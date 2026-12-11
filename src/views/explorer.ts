@@ -31,6 +31,7 @@ import { zoomExplorer } from './explorer-navigation';
 import { SPACE_WIDGETS, SpaceNavigation, readSpaceWidget, type SpaceWidget } from './space-navigation';
 import { IndexProgress } from './index-progress';
 import { indexNotice } from './index-notice';
+import { analysisStatusText } from '../analysis/progress';
 import { performanceDefaults } from '../settings/performance';
 import { DEFAULT_SPACE_DISPLAY, readSpaceDisplay, type SpaceDisplay } from './space-display';
 import type { MessageKey } from '../i18n';
@@ -401,7 +402,16 @@ export class ExplorerController extends Component {
 			if (this.expanded && leaf !== this.leaf) this.setExpanded(false, false);
 		}));
 		this.updateDragging();
-		this.register(this.plugin.analysis.onChange(() => this.render(false)));
+		// During an analysis, only the status line changes (steps, notes read, elapsed time).
+		let analysisPhase = this.plugin.analysis.getState().phase;
+		this.register(this.plugin.analysis.onChange((a) => {
+			if (a.phase === 'running' && analysisPhase === 'running') this.renderMessage(this.current());
+			else this.render(false);
+			analysisPhase = a.phase;
+		}));
+		if (!this.options.embedded) {
+			this.registerInterval(window.setInterval(() => { if (this.plugin.analysis.getState().phase === 'running') this.renderMessage(this.current()); }, 1000));
+		}
 		// The simulation stops when the view is hidden.
 		const doc = this.containerEl.doc;
 		const hide = (): void => {
@@ -768,7 +778,9 @@ export class ExplorerController extends Component {
 			el.setText(this.t(Platform.isMobile ? 'landscape.notReadyMobile' : 'landscape.notReady'));
 			const b = el.createEl('button', { text: this.t('related.setUpButton'), cls: 'mod-cta' });
 			b.addEventListener('click', () => void this.plugin.setUpIndex());
-		} else if (a.phase === 'running') el.setText(this.t('landscape.running'));
+		} else if (this.options.embedded && (a.phase === 'running' || a.phase === 'waiting' || a.phase === 'error')) {
+			// The landscape says it.
+		} else if (a.phase === 'running') el.setText(analysisStatusText(a, Date.now(), this.plugin.t));
 		else if (!result && a.phase === 'waiting') el.setText(this.t('landscape.waiting'));
 		else if (a.phase === 'error') el.setText(this.t('landscape.error', { message: a.message }));
 		else if (this.plugin.analysis.result()?.skipped) el.setText(this.t('landscape.tooFew'));

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Landscape and explorer: the analysis shows its progress. Its step (looking for the last analysis, reading the notes with their count, then clusters, roles and map) and the time elapsed, instead of "Analysing the vault…" alone; once done, whether the analysis was computed or taken again unchanged.
+
+### Fixed
+
+- Landscape: "Analysing the vault…" was shown twice, by the landscape and by its map.
+
 ## [0.8.1] - 2026-12-11
 
 ### Changed

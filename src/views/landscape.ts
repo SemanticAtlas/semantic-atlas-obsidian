@@ -9,6 +9,7 @@ import { colourOf, type AnalysisResult, type Period } from '@semanticatlas/core'
 import type SemanticAtlasPlugin from '../main';
 import { IndexProgress } from './index-progress';
 import { indexNotice } from './index-notice';
+import { analysisStatusText } from '../analysis/progress';
 import { ExplorerController } from './explorer';
 import type { MessageKey } from '../i18n';
 import { qualityReport } from '../analysis/quality';
@@ -140,7 +141,14 @@ export class LandscapeView extends ItemView {
 		this.body = contentEl.createDiv({ cls: 'semantic-atlas-landscape-body', attr: { role: 'tabpanel' } });
 		this.quality = contentEl.createEl('details', { cls: 'semantic-atlas-quality' });
 		this.quality.open = false;
-		this.register(this.plugin.analysis.onChange(() => this.render(false)));
+		// Steps and notes read come with each change; the elapsed time is refreshed every second.
+		let analysisPhase = this.plugin.analysis.getState().phase;
+		this.register(this.plugin.analysis.onChange((a) => {
+			if (a.phase === 'running' && analysisPhase === 'running') this.renderMessage();
+			else this.render(false);
+			analysisPhase = a.phase;
+		}));
+		this.registerInterval(window.setInterval(() => { if (this.plugin.analysis.getState().phase === 'running') this.renderMessage(); }, 1000));
 		let phase = this.plugin.index.getState().phase;
 		this.register(this.plugin.index.onChange((s) => {
 			progress.update(s);
@@ -292,11 +300,11 @@ export class LandscapeView extends ItemView {
 			b.addEventListener('click', () => void this.plugin.setUpIndex());
 			return;
 		}
-		if (a.phase === 'running') el.setText(this.t('landscape.running'));
+		if (a.phase === 'running') el.setText(analysisStatusText(a, Date.now(), this.plugin.t));
 		else if (a.phase === 'waiting' && !result) el.setText(this.t('landscape.waiting'));
 		else if (a.phase === 'error') el.setText(this.t('landscape.error', { message: a.message }));
 		else if (result?.skipped) el.setText(this.t('landscape.tooFew'));
-		else if (result) el.setText(this.t('landscape.summary', { notes: result.notes.size, clusters: result.clusters.length, seconds: (a.ms / 1000).toFixed(1) }));
+		else if (result) el.setText(analysisStatusText(a, Date.now(), this.plugin.t, { notes: result.notes.size, clusters: result.clusters.length }));
 	}
 
 	private renderBody(result: AnalysisResult | null, _changed: boolean): void {

@@ -20,6 +20,7 @@ import { readAnalysisDocument } from '../adapter/analysis-documents';
 import { applyNames, nameCluster, namedClusters, toPrevious, toSnapshot } from './snapshot';
 import { dateFromSource } from './dates';
 import { restoreProjection, selectVectors } from './projection-vectors';
+import type { AnalysisStep } from './progress';
 import { ANALYSIS_FILE, analysisCacheKey, decodeSharedAnalysis, encodeSharedAnalysis, sharedWriteDelay } from './share';
 import { readAnalysisCache, writeAnalysisCache } from './cache';
 
@@ -33,6 +34,13 @@ export interface AnalysisState {
 	ms: number;
 	/** When the last run ended (epoch milliseconds). */
 	at: number;
+	/** While running: the current step, the notes read so far, and when the run started. */
+	step?: AnalysisStep | undefined;
+	done?: number | undefined;
+	total?: number | undefined;
+	startedAt?: number | undefined;
+	/** The last result was taken again unchanged (kept analysis), not computed. */
+	reused?: boolean;
 }
 
 export interface AnalysisDeps {
@@ -140,7 +148,7 @@ export class AnalysisService {
 		const { index, log } = this.deps;
 		if (!index.isReady()) return;
 		this.running = true;
-		this.set({ phase: 'running', message: '' });
+		this.set({ phase: 'running', message: '', step: undefined, done: undefined, total: undefined, startedAt: Date.now(), reused: false });
 		try {
 			do {
 				if (this.manualRequested) { automatic = false; this.manualRequested = false; }
@@ -156,7 +164,7 @@ export class AnalysisService {
 				if (result.skipped) {
 					this.current = result;
 					this.analysedRevision = revision;
-					this.set({ phase: 'skipped', message: result.skipped, ms, at: Date.now() });
+					this.set({ phase: 'skipped', message: result.skipped, ms, at: Date.now(), step: undefined, reused: false });
 				} else {
 					const names = applyNames(result, this.deps.settings().names);
 					await index.indexStore()?.setAnalysis(toSnapshot(result, Date.now()));
@@ -173,7 +181,7 @@ export class AnalysisService {
 					this.current = result;
 					this.analysedRevision = revision;
 					log.debug(`analysis: ${result.notes.size} notes, ${result.clusters.length} clusters in ${Math.round(ms)} ms`);
-					this.set({ phase: 'ready', message: '', ms, at: Date.now() });
+					this.set({ phase: 'ready', message: '', ms, at: Date.now(), step: undefined, reused: this.reused });
 				}
 			} while (this.again && !this.stopped);
 		} catch (error) {
@@ -297,6 +305,7 @@ export class AnalysisService {
 		const { ids, vectors, dims } = subset ? selectVectors(all, all.ids.filter((id) => subset.has(id))) : all;
 		if (!subset) {
 			const start = performance.now();
+			this.set({ step: 'cache' });
 			const reused = await this.reusable(ids);
 			this.reused = reused !== null;
 			if (reused) {
@@ -308,7 +317,16 @@ export class AnalysisService {
 				return { result: reused, ms: performance.now() - start };
 			}
 		}
-		const { docs, tags, texts, docFreq } = await collectAnalysisDocuments(ids, (id) => readAnalysisDocument(app, id), MAX_TEXT);
+		// The whole vault reports the notes read (a sub-map is quick and keeps the status line).
+		let reported = 0;
+		const onRead = subset ? undefined : (done: number): void => {
+			const now = Date.now();
+			if (done < ids.length && now - reported < 250) return;
+			reported = now;
+			this.set({ step: 'reading', done, total: ids.length });
+		};
+		if (!subset) this.set({ step: 'reading', done: 0, total: ids.length });
+		const { docs, tags, texts, docFreq } = await collectAnalysisDocuments(ids, (id) => readAnalysisDocument(app, id), MAX_TEXT, onRead);
 		if (!subset) {
 			this.texts = texts;
 			this.docFreq = docFreq;
@@ -320,6 +338,7 @@ export class AnalysisService {
 		);
 		const settings = this.deps.settings();
 		const previous = subset ? undefined : toPrevious((await index.indexStore()?.analysis()) ?? null);
+		if (!subset) this.set({ step: 'computing' });
 		const client = await this.engineClient();
 		return client.analyze(
 			{ ids, vectors, dims, docs, links: relations.edges, tags },

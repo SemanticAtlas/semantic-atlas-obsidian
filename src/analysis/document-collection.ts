@@ -16,7 +16,8 @@ export interface AnalysisDocuments {
 }
 
 /** Prepare analysis inputs in index order; the caller owns the source and lifecycle. */
-export async function collectAnalysisDocuments(ids: readonly string[], read: (id: string) => Promise<DocumentSource>, maxText: number): Promise<AnalysisDocuments> {
+/** `onProgress` receives the number of notes read, every 200 notes and at the end. */
+export async function collectAnalysisDocuments(ids: readonly string[], read: (id: string) => Promise<DocumentSource>, maxText: number, onProgress?: (done: number) => void): Promise<AnalysisDocuments> {
 	const docs: NoteDoc[] = [];
 	const tags: string[][] = [];
 	const texts = new Map<string, string>();
@@ -29,6 +30,7 @@ export async function collectAnalysisDocuments(ids: readonly string[], read: (id
 		const text = `${doc.title}\n${doc.text ?? ''}`;
 		texts.set(id, text);
 		for (const word of new Set(tokenize(text))) docFreq.set(word, (docFreq.get(word) ?? 0) + 1);
+		if (onProgress && (docs.length % 200 === 0 || docs.length === ids.length)) onProgress(docs.length);
 	}
 	return { docs, tags, texts, docFreq };
 }
