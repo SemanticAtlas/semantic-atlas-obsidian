@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- On a computer too, the analysis of the vault is no longer computed again at each start: the last one is kept on the device and reused while the notes, their content, the cluster size, the judged suggestions and the language centring are the same (on a large vault, this saves the 20 to 30 seconds of "Analysing the vault…" after each start).
+
 ## [0.8.0] - 2026-12-11
 
 ### Added

@@ -8,6 +8,7 @@
  */
 import type { AnalysisResult, ClusterInfo, NoteAnalysis, Role } from '@semanticatlas/core';
 import { decodeSafetensors, encodeSafetensors, type Tensor } from '../indexing/safetensors';
+import type { AnalysisSettings } from '../settings/schema';
 
 export const ANALYSIS_FILE = 'analysis.safetensors';
 const FORMAT = 'semantic-atlas-analysis-1';
@@ -119,6 +120,20 @@ export function decodeSharedAnalysis(bytes: Uint8Array): { result: AnalysisResul
 		similarityCentiles: centiles ? Float64Array.from(centiles.data) : new Float64Array(0),
 	};
 	return { result, meta: { fingerprint: metadata.fingerprint ?? '', createdAt: Number(metadata.createdAt), modelId: metadata.modelId ?? '', ids } };
+}
+
+/** Version of what the kept analysis depends on; raise it when the analysis itself changes. */
+const CACHE_VERSION = 1;
+
+/**
+ * Key of an analysis kept on this device: the notes analysed and their content (`fingerprint`,
+ * which already covers the model and the index settings), plus what the analysis depends on but
+ * the content does not: the clustering resolution, the judged suggestions and the language
+ * centring of the vectors. Names, axes and dates are applied after the analysis.
+ */
+export function analysisCacheKey(fingerprint: string, settings: Pick<AnalysisSettings, 'resolution' | 'judged'>, centring: boolean): string {
+	const judged = settings.judged.map((j) => `${j.a}\u0000${j.b}\u0000${j.verdict}`).sort();
+	return `${fingerprint}:${JSON.stringify({ v: CACHE_VERSION, resolution: settings.resolution, judged, centring })}`;
 }
 
 /** At most one write of the shared analysis per this time (the file grows with the vault). */

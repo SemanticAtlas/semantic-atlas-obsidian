@@ -20,7 +20,7 @@ import { readAnalysisDocument } from '../adapter/analysis-documents';
 import { applyNames, nameCluster, namedClusters, toPrevious, toSnapshot } from './snapshot';
 import { dateFromSource } from './dates';
 import { restoreProjection, selectVectors } from './projection-vectors';
-import { ANALYSIS_FILE, decodeSharedAnalysis, encodeSharedAnalysis, sharedWriteDelay } from './share';
+import { ANALYSIS_FILE, analysisCacheKey, decodeSharedAnalysis, encodeSharedAnalysis, sharedWriteDelay } from './share';
 import { readAnalysisCache, writeAnalysisCache } from './cache';
 
 export type AnalysisPhase = 'idle' | 'waiting' | 'running' | 'ready' | 'skipped' | 'error';
@@ -225,24 +225,30 @@ export class AnalysisService {
 	private shareTimer: number | null = null;
 	private sharedAt: number | null = null;
 
+	/** Key of the analysis kept on this device: the notes, their content and the analysis settings. */
+	private cacheKey(fingerprint: string): string {
+		return analysisCacheKey(fingerprint, this.deps.settings(), this.deps.indexSettings().centring);
+	}
+
 	/**
-	 * On a device reading a shared snapshot: the analysis of the same notes, shared by the
-	 * computer or computed earlier on this device, if there is one.
+	 * An analysis of the same notes made earlier, if there is one: on a device reading a shared
+	 * snapshot, the one shared by the computer; on every device, the one kept on this device when
+	 * the notes, their content and the analysis settings are the same (no new computation at start).
 	 */
 	private async reusable(ids: readonly string[]): Promise<AnalysisResult | null> {
 		const { index, log } = this.deps;
-		if (!index.isReadOnly?.() || !index.contentFingerprint) return null;
+		if (!index.contentFingerprint) return null;
 		const fingerprint = await index.contentFingerprint(ids);
-		const sources: [string, () => Promise<Uint8Array | null>][] = [
-			['computer', async () => (await index.readShared?.(ANALYSIS_FILE)) ?? null],
-			['cache', async () => (index.dataKey ? await readAnalysisCache(index.dataKey()) : null)],
-		];
-		for (const [source, read] of sources) {
+		const cache: [string, string, () => Promise<Uint8Array | null>] = ['cache', this.cacheKey(fingerprint), async () => (index.dataKey ? await readAnalysisCache(index.dataKey()) : null)];
+		const sources: [string, string, () => Promise<Uint8Array | null>][] = index.isReadOnly?.()
+			? [['computer', fingerprint, async () => (await index.readShared?.(ANALYSIS_FILE)) ?? null], cache]
+			: [cache];
+		for (const [source, key, read] of sources) {
 			try {
 				const bytes = await read();
 				if (!bytes) continue;
 				const { result, meta } = decodeSharedAnalysis(bytes);
-				if (meta.fingerprint === fingerprint && meta.ids.length === ids.length && meta.ids.every((id, i) => id === ids[i])) {
+				if (meta.fingerprint === key && meta.ids.length === ids.length && meta.ids.every((id, i) => id === ids[i])) {
 					log.debug(`analysis: taken from the ${source} (${ids.length} notes)`);
 					return result;
 				}
@@ -253,17 +259,17 @@ export class AnalysisService {
 		return null;
 	}
 
-	/** Shares a computed analysis (computer, sharing on), or keeps it on this device (snapshot reader). */
+	/** Keeps a computed analysis on this device, and shares it (computer, sharing on). */
 	private async keep(result: AnalysisResult): Promise<void> {
 		const { index, log } = this.deps;
 		if (!index.contentFingerprint || result.notes.size === 0) return;
 		try {
 			const ids = [...result.notes.keys()];
-			const bytes = encodeSharedAnalysis(result, ids, { fingerprint: await index.contentFingerprint(ids), createdAt: Date.now(), modelId: index.modelId?.() ?? '' });
-			if (index.isReadOnly?.()) {
-				if (index.dataKey) await writeAnalysisCache(index.dataKey(), bytes);
-				return;
-			}
+			const fingerprint = await index.contentFingerprint(ids);
+			const meta = { createdAt: Date.now(), modelId: index.modelId?.() ?? '' };
+			if (index.dataKey) await writeAnalysisCache(index.dataKey(), encodeSharedAnalysis(result, ids, { ...meta, fingerprint: this.cacheKey(fingerprint) }));
+			if (index.isReadOnly?.()) return;
+			const bytes = encodeSharedAnalysis(result, ids, { ...meta, fingerprint });
 			// Shared at most every ten minutes: the latest analysis is written at the end of the window.
 			this.pendingShare = bytes;
 			if (this.shareTimer !== null) return;
