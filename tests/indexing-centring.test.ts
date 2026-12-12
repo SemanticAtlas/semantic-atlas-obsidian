@@ -583,3 +583,58 @@ describe('model files shared by the host application', () => {
 		}
 	});
 });
+
+describe('notes queued again without a change', () => {
+	it('does not embed a note again when its content and the settings did not change', async () => {
+		const { MODELS, INDEX_FORMAT_VERSION } = await import('@semanticatlas/core');
+		const settings = { ...DEFAULT_SETTINGS.index, enabled: true, onMobile: true };
+		const spec = MODELS[settings.model as keyof typeof MODELS];
+		const a = Object.assign(new TFile(), { path: 'a.md', basename: 'a', extension: 'md', parent: null, stat: { ctime: 1, mtime: 1 } });
+		const records = new Map<string, NoteRecord>();
+		const store = {
+			meta: async () => ({ formatVersion: INDEX_FORMAT_VERSION, modelId: spec.id, settingsHash: settingsHash(settings, spec.assets.weights.sha256) }),
+			allNotes: async () => [...records.values()], hashes: async () => new Map([...records].map(([id, r]) => [id, r.hash])),
+			putNotes: async (items: NoteRecord[]) => { for (const item of items) records.set(item.id, item); },
+			deleteNotes: async (ids: string[]) => { for (const id of ids) records.delete(id); },
+			clear: vi.fn(), close: vi.fn(),
+		};
+		mocks.indexStore.mockResolvedValue(store);
+		mocks.modelStore.mockResolvedValue({
+			listFiles: async () => Object.values(spec.assets).map((asset) => ({ sha256: asset.sha256 })),
+			getFile: async () => new Uint8Array([0]), close: vi.fn(),
+		});
+		mocks.embedNotes.mockReset().mockImplementation(async (inputs: NoteInput[], onNote: (note: EmbeddedNote) => void) => {
+			for (const input of inputs) onNote({ id: input.id, vector: vector(1, 0), chunks: [], truncatedChunks: 0 });
+		});
+		let content = 'A note about plants.';
+		const app = {
+			vault: {
+				configDir: '.obsidian', getMarkdownFiles: () => [a], getFileByPath: (path: string) => path === a.path ? a : null,
+				cachedRead: async () => content, adapter: { exists: async () => false },
+			},
+			metadataCache: { getFileCache: () => null }, workspace: { getActiveFile: () => null }, loadLocalStorage: () => 'vault',
+		} as unknown as App;
+		vi.stubGlobal('Worker', class {});
+		vi.stubGlobal('window', globalThis);
+		const index = new IndexingService(app, () => settings, logger);
+		try {
+			await index.start();
+			await vi.waitFor(() => expect(index.getState().phase).toBe('ready'));
+			expect(mocks.embedNotes).toHaveBeenCalledTimes(1);
+			// The host recomputes the metadata of the note: queued again, content unchanged.
+			index.enqueue(a.path);
+			await vi.waitFor(() => expect(index.getState().phase).toBe('ready'));
+			expect(mocks.embedNotes).toHaveBeenCalledTimes(1);
+			expect(index.getState()).toMatchObject({ done: 1, total: 1 });
+			// A real change is embedded.
+			content = 'A note about jazz.';
+			index.enqueue(a.path);
+			await vi.waitFor(() => expect(mocks.embedNotes).toHaveBeenCalledTimes(2));
+			await vi.waitFor(() => expect(index.getState().phase).toBe('ready'));
+		} finally {
+			await index.stop();
+			mocks.embedNotes.mockReset();
+			vi.unstubAllGlobals();
+		}
+	});
+});

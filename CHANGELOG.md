@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Indexing no longer embeds a note again when it is queued again without a change (for example when the host application recomputes the metadata of every note while opening a vault): its vector is kept, and only real changes are embedded. Measured in a host application: 8 to 12 notes of 300 were embedded twice during a first indexing.
+
 ## [0.8.3] - 2026-12-11
 
 ### Fixed

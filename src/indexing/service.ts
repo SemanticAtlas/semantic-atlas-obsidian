@@ -762,6 +762,9 @@ export class IndexingService {
 					}
 					const read = await this.readNote(file);
 					if (generation !== this.generation) return;
+					// Queued again without a change (the host recomputing its metadata, an unchanged save):
+					// its vector is still right, and embedding is the costly step.
+					if (this.raw.has(id) && this.contentHashes.get(id) === read.hash) continue;
 					inputs.push({ ...read, title: file.basename });
 				}
 				const records: NoteRecord[] = [];
@@ -773,7 +776,7 @@ export class IndexingService {
 					this.set({ batch: { processed: processed.size, total: inputs.length } });
 				};
 				this.set({ batch: inputs.length ? { processed: 0, total: inputs.length } : null });
-				await client.embedNotes(
+				if (inputs.length > 0) await client.embedNotes(
 					inputs.map((i) => i.input),
 					(note: EmbeddedNote) => {
 						const source = byId.get(note.id);
